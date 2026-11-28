@@ -28,6 +28,15 @@ import (
 //go:embed ui/index.html
 var indexHTML []byte
 
+//go:embed ui/assets/icon.ico
+var iconICO []byte
+
+//go:embed ui/assets/icon-256.png
+var icon256 []byte
+
+//go:embed ui/assets/icon-180.png
+var icon180 []byte
+
 const listenAddr = "127.0.0.1:47821"
 
 type Config struct {
@@ -482,6 +491,16 @@ func main() {
 	mux.HandleFunc("/api/quit", post(app.handleQuit))
 	mux.HandleFunc("/api/elevate", post(app.handleElevate))
 	mux.HandleFunc("/api/qr.png", app.handleQR)
+	asset := func(ct string, body []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Cache-Control", "max-age=86400")
+			_, _ = w.Write(body)
+		}
+	}
+	mux.HandleFunc("/favicon.ico", asset("image/x-icon", iconICO))
+	mux.HandleFunc("/assets/icon-256.png", asset("image/png", icon256))
+	mux.HandleFunc("/assets/icon-180.png", asset("image/png", icon180))
 
 	go func() { _ = http.Serve(ln, guard(mux)) }()
 
