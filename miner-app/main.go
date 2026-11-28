@@ -358,6 +358,58 @@ func post(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// browserCandidates nennt die Programme, die ein randloses App-Fenster
+// anzeigen können (Edge und Chrome), je nach System.
+func browserCandidates() []string {
+	switch runtime.GOOS {
+	case "windows":
+		var out []string
+		for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
+			base := os.Getenv(env)
+			if base == "" {
+				continue
+			}
+			out = append(out,
+				filepath.Join(base, `Microsoft\Edge\Application\msedge.exe`),
+				filepath.Join(base, `Google\Chrome\Application\chrome.exe`),
+			)
+		}
+		return out
+	case "darwin":
+		return []string{
+			"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Chromium.app/Contents/MacOS/Chromium",
+		}
+	default:
+		return []string{"/usr/bin/microsoft-edge", "/usr/bin/google-chrome",
+			"/usr/bin/chromium", "/usr/bin/chromium-browser"}
+	}
+}
+
+// openUI öffnet die Oberfläche als eigenes App-Fenster. Klappt das nicht,
+// wird der Standardbrowser verwendet.
+func openUI(url, dir string) {
+	for _, exe := range browserCandidates() {
+		if _, err := os.Stat(exe); err != nil {
+			continue
+		}
+		profile := filepath.Join(dir, "fenster")
+		cmd := exec.Command(exe,
+			"--app="+url,
+			"--user-data-dir="+profile,
+			"--window-size=1180,860",
+			"--no-first-run",
+			"--no-default-browser-check",
+		)
+		hideWindow(cmd)
+		if cmd.Start() == nil {
+			return
+		}
+	}
+	openBrowser(url)
+}
+
 func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -379,19 +431,6 @@ func main() {
 	flag.Parse()
 	url := "http://" + listenAddr + "/"
 
-	ln, err := net.Listen("tcp", listenAddr)
-	for i := 0; err != nil && *takeover && i < 120; i++ {
-		time.Sleep(250 * time.Millisecond)
-		ln, err = net.Listen("tcp", listenAddr)
-	}
-	if err != nil {
-		// Die App läuft schon – nur die Oberfläche öffnen.
-		if !*background {
-			openBrowser(url)
-		}
-		return
-	}
-
 	base, err := os.UserConfigDir()
 	if err != nil {
 		base = "."
@@ -400,6 +439,19 @@ func main() {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, "Datenordner kann nicht angelegt werden:", err)
 		os.Exit(1)
+	}
+
+	ln, err := net.Listen("tcp", listenAddr)
+	for i := 0; err != nil && *takeover && i < 120; i++ {
+		time.Sleep(250 * time.Millisecond)
+		ln, err = net.Listen("tcp", listenAddr)
+	}
+	if err != nil {
+		// Die App läuft schon – nur das Fenster öffnen.
+		if !*background {
+			openUI(url, dir)
+		}
+		return
 	}
 
 	app := &App{
@@ -440,7 +492,7 @@ func main() {
 	go app.tracker.loop(app)
 	go app.tracker.push(app, false)
 	if !*background && !*takeover {
-		openBrowser(url)
+		openUI(url, dir)
 	}
 
 	sig := make(chan os.Signal, 1)

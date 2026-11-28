@@ -17,8 +17,10 @@ App starten, einmal die Wallet-Adresse eintragen, auf „Mining starten“ klick
   Website (`status-site/`). Der QR-Code in der App führt dorthin; die Seite ist
   von überall erreichbar. Die Wallet-Adresse wird nie übertragen.
 
-Die Oberfläche öffnet sich im Browser unter `http://127.0.0.1:47821/` und ist nur
-von deinem eigenen PC aus erreichbar.
+Die Oberfläche öffnet sich als eigenes Fenster (über die auf Windows
+vorhandene Edge-/Chrome-Engine, ohne zusätzliche Installation) und ist nur von
+deinem eigenen PC aus erreichbar. Ist kein passender Browser vorhanden, läuft
+sie als Rückfalllösung im Standardbrowser unter `http://127.0.0.1:47821/`.
 
 ## Benutzung (Windows)
 
