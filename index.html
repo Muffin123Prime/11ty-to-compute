@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Gedächtnis</title>
+<style>
+:root {
+  --bg: #f6f4ef; --card: #fffdf9; --ink: #1f2623; --muted: #66706a; --line: #e2ddd2;
+  --accent: #1f6f5c; --accent-ink: #fff; --soft: #e6f1ed; --warn: #a8540a; --warn-bg: #fdf0df; --bad: #a3271f; --bad-bg: #fbe6e3; --ok: #1f6f5c;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #141917; --card: #1c2320; --ink: #e8ece9; --muted: #98a39d; --line: #2c3632; --accent: #5cc0a6; --accent-ink: #0d1512; --soft: #1f302a; --warn: #f0b060; --warn-bg: #3a2a12; --bad: #f08a80; --bad-bg: #3d1d1a; --ok: #5cc0a6; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+header .who { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+nav { display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 5; }
+nav button { border: 0; background: none; color: var(--muted); font: inherit; padding: 8px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+nav button.on { background: var(--soft); color: var(--ink); font-weight: 600; }
+main { max-width: 1040px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.card h2 { font-size: 16px; margin: 0 0 10px; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.stat b { display: block; font-size: 24px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 14px; }
+.row { display: flex; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.row:first-of-type { border-top: 0; }
+.row .name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.row .meta { color: var(--muted); font-size: 14px; margin-left: auto; text-align: right; }
+.pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--soft); color: var(--ok); font-weight: 600; white-space: nowrap; }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+input, textarea, button.btn { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+input, textarea { width: 100%; }
+textarea { min-height: 110px; resize: vertical; }
+button.btn { cursor: pointer; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; max-width: 100%; }
+button.btn.ghost { background: none; color: var(--ink); border-color: var(--line); font-weight: 500; }
+button.btn:disabled { opacity: .5; cursor: default; }
+label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+.line { display: flex; gap: 8px; flex-wrap: wrap; }
+.line > * { flex: 1 1 160px; }
+.line > button { flex: 0 0 auto; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); margin: 8px 0; max-height: 65vh; }
+.files { max-height: 60vh; overflow: auto; }
+.file { display: flex; gap: 8px; padding: 7px 4px; border-top: 1px solid var(--line); cursor: pointer; align-items: baseline; }
+.file:hover { background: var(--soft); }
+.file .p { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.file .m { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.msg { border-top: 1px solid var(--line); padding: 10px 0; }
+.msg:first-child { border-top: 0; }
+.msg .h { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.msg .t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 8px 0; }
+.err { background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 8px 0; overflow-wrap: anywhere; }
+.gate { max-width: 440px; margin: 12vh auto 0; padding: 0 16px; }
+.hide { display: none !important; }
+</style>
+</head>
+<body>
+<div id="gate" class="gate">
+  <div class="card">
+    <h2>Gedächtnis</h2>
+    <p class="muted small" id="gateText">Bitte das Passwort eingeben.</p>
+    <label for="password">Passwort</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <div id="keyBox" class="hide">
+      <label for="key">GitHub-Schlüssel (nur beim ersten Mal auf diesem Gerät)</label>
+      <input id="key" type="password" autocomplete="off" placeholder="github_pat_…">
+      <p class="muted small">Der Schlüssel wird mit dem Passwort verschlüsselt nur in diesem Browser gespeichert und ausschließlich an GitHub gesendet.</p>
+    </div>
+    <div id="gateError" class="err hide"></div>
+    <p><button class="btn" id="open">Öffnen</button></p>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <h1>Gedächtnis</h1>
+    <div class="who"><button class="btn ghost" id="reload">Neu laden</button><button class="btn ghost" id="lock">Sperren</button></div>
+  </header>
+  <nav id="tabs"></nav>
+  <main id="view"></main>
+</div>
+
+<script>
+"use strict";
+const REPO = "Muffin123Prime/Cloude-ai-";
+const BRANCH = "gedaechtnis-daten";
+const API = "https://api.github.com/repos/" + REPO;
+// only a slow, salted check value of the password is in this file, never the password itself
+const GATE = { salt: "7e36f8c64590313acef40a0d0a85af9c", hash: "f8b0dfe127ee5f38ad712fd54d6db16226eebb6e4da118a12ef176403cfaaf07", rounds: 310000 };
+
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "class") node.className = value;
+    else if (value !== false && value != null) node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) if (child != null && child !== false) node.append(child);
+  return node;
+}
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const unhex = (text) => new Uint8Array(text.match(/../g).map((pair) => parseInt(pair, 16)));
+const utf8 = new TextEncoder();
+
+// ---------- password gate and the stored key ----------
+async function derive(password, salt, usage) {
+  const material = await crypto.subtle.importKey("raw", utf8.encode(password), "PBKDF2", false, ["deriveBits", "deriveKey"]);
+  const params = { name: "PBKDF2", salt, iterations: GATE.rounds, hash: "SHA-256" };
+  if (usage === "check") return hex(await crypto.subtle.deriveBits(params, material, 256));
+  return crypto.subtle.deriveKey(params, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function saveKey(password, key) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await derive(password, salt), utf8.encode(key));
+  store.set("gd_key", JSON.stringify({ salt: hex(salt), iv: hex(iv), data: hex(sealed) }));
+}
+async function loadKey(password) {
+  const saved = JSON.parse(store.get("gd_key") || "null");
+  if (!saved) return null;
+  try {
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unhex(saved.iv) }, await derive(password, unhex(saved.salt)), unhex(saved.data)));
+  } catch { return null; }
+}
+
+let token = "";
+let data = null; // { files: [{path, sha, size}], commits: [...] }
+
+function showGate(message) {
+  token = ""; data = null;
+  $("app").classList.add("hide");
+  $("gate").classList.remove("hide");
+  $("view").replaceChildren();
+  $("password").value = ""; $("key").value = "";
+  $("keyBox").classList.toggle("hide", !!store.get("gd_key"));
+  $("gateError").textContent = message || "";
+  $("gateError").classList.toggle("hide", !message);
+  $("password").focus();
+}
+$("open").onclick = async () => {
+  const button = $("open");
+  const fail = (message) => { $("gateError").textContent = message; $("gateError").classList.remove("hide"); button.disabled = false; button.textContent = "Öffnen"; };
+  button.disabled = true; button.textContent = "Prüfe …";
+  const password = $("password").value;
+  if ((await derive(password, unhex(GATE.salt), "check")) !== GATE.hash) return fail("Das Passwort stimmt nicht.");
+  let key = $("key").value.trim() || (await loadKey(password));
+  if (!key) { $("keyBox").classList.remove("hide"); return fail("Auf diesem Gerät ist noch kein GitHub-Schlüssel gespeichert. Bitte unten eintragen."); }
+  token = key;
+  try { await loadAll(); } catch (error) {
+    token = "";
+    if (error.status === 401 || error.status === 403 || error.status === 404) { store.set("gd_key", null); $("keyBox").classList.remove("hide"); return fail("GitHub lehnt den Schlüssel ab (" + error.message + "). Bitte einen gültigen Schlüssel eintragen."); }
+    return fail("GitHub ist gerade nicht erreichbar: " + error.message);
+  }
+  if ($("key").value.trim()) await saveKey(password, key);
+  button.disabled = false; button.textContent = "Öffnen";
+  $("gate").classList.add("hide");
+  $("app").classList.remove("hide");
+  show("uebersicht");
+};
+for (const id of ["password", "key"]) $(id).onkeydown = (event) => { if (event.key === "Enter") $("open").click(); };
+$("lock").onclick = () => showGate();
+$("reload").onclick = async () => { try { await loadAll(); show(current); } catch (error) { $("view").replaceChildren(errorBox(error)); } };
+
+// ---------- github ----------
+async function gh(route, { method = "GET", body, raw = false } = {}) {
+  const response = await fetch(API + route, { method, cache: "no-store", headers: { authorization: "Bearer " + token, accept: raw ? "application/vnd.github.raw" : "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (!response.ok) {
+    const info = await response.json().catch(() => ({}));
+    const error = new Error(`${response.status} ${info.message || ""}`.trim());
+    error.status = response.status;
+    throw error;
+  }
+  return raw ? response : response.json();
+}
+async function loadAll() {
+  const ref = await gh(`/git/ref/heads/${BRANCH}`);
+  const [tree, commits] = await Promise.all([gh(`/git/trees/${ref.object.sha}?recursive=1`), gh(`/commits?sha=${BRANCH}&per_page=40`)]);
+  data = { files: tree.tree.filter((entry) => entry.type === "blob").map((entry) => ({ path: entry.path, sha: entry.sha, size: entry.size })), commits, truncated: tree.truncated };
+}
+const textCache = new Map();
+async function readText(file) {
+  if (!textCache.has(file.sha)) {
+    const bytes = new Uint8Array(await (await gh(`/git/blobs/${file.sha}`, { raw: true })).arrayBuffer());
+    let text = null;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch {}
+    textCache.set(file.sha, text);
+  }
+  return textCache.get(file.sha);
+}
+const notes = () => data.files.filter((file) => !file.path.startsWith("_") && !file.path.startsWith("Nachrichten/") && file.path !== "README.md");
+const ago = (iso) => {
+  if (!iso) return "nie";
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutes < 1) return "gerade eben";
+  if (minutes < 60) return `vor ${minutes} Min.`;
+  if (minutes < 60 * 48) return `vor ${Math.round(minutes / 60)} Std.`;
+  return `vor ${Math.round(minutes / 1440)} Tagen`;
+};
+const stamp = (iso) => new Date(iso).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+const size = (bytes) => (bytes < 1024 ? bytes + " B" : bytes < 1048576 ? Math.round(bytes / 1024) + " KB" : (bytes / 1048576).toFixed(1) + " MB");
+const errorBox = (error) => el("div", { class: "err" }, "Fehler: " + (error.message || error));
+
+// ---------- tabs ----------
+const TABS = [["uebersicht", "Übersicht"], ["dateien", "Dateien"], ["nachrichten", "Nachrichten"], ["verlauf", "Verlauf"]];
+const views = {};
+let current = "uebersicht";
+$("tabs").replaceChildren(...TABS.map(([id, label]) => el("button", { "data-tab": id, onclick: () => show(id) }, label)));
+async function show(id) {
+  current = id;
+  for (const button of $("tabs").children) button.classList.toggle("on", button.dataset.tab === id);
+  const view = $("view");
+  view.replaceChildren(el("p", { class: "muted" }, "Lädt …"));
+  try { await views[id](view); } catch (error) { view.replaceChildren(errorBox(error)); }
+}
+
+views.uebersicht = async (view) => {
+  const statusFiles = data.files.filter((file) => file.path.startsWith("_Status/"));
+  const machines = await Promise.all(statusFiles.map(async (file) => {
+    const text = (await readText(file)) || "";
+    const last = /Letzter Abgleich: ([\d-]+) ([\d:]+) UTC/.exec(text);
+    const iso = last ? `${last[1]}T${last[2]}:00Z` : null;
+    const problems = text.includes("## Hinweise und Fehler") ? text.split("## Hinweise und Fehler")[1].split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(2)) : [];
+    return { name: file.path.slice(8).replace(/\.md$/, ""), iso, count: (/Dateien im Abgleich: (\d+)/.exec(text) || [])[1], problems };
+  }));
+  const folders = new Map();
+  for (const file of notes()) { const name = file.path.includes("/") ? file.path.split("/")[0] : "(oberste Ebene)"; folders.set(name, (folders.get(name) || 0) + 1); }
+  const messages = data.files.filter((file) => file.path.startsWith("Nachrichten/") && !file.path.endsWith("LIESMICH.md")).length;
+  view.replaceChildren(
+    el("div", {}, data.truncated ? el("div", { class: "note" }, "Das Gedächtnis ist so groß, dass GitHub nur einen Teil der Dateiliste liefert.") : null),
+    el("div", { class: "grid" },
+      el("div", { class: "stat" }, el("b", {}, String(notes().length)), el("span", {}, "Dateien im Gedächtnis")),
+      el("div", { class: "stat" }, el("b", {}, size(notes().reduce((sum, file) => sum + file.size, 0))), el("span", {}, "Gesamtgröße")),
+      el("div", { class: "stat" }, el("b", {}, data.commits[0] ? ago(data.commits[0].commit.committer.date) : "–"), el("span", {}, "letzte Änderung")),
+      el("div", { class: "stat" }, el("b", {}, String(messages)), el("span", {}, "Nachrichten"))),
+    el("div", { class: "card" }, el("h2", {}, "Rechner"),
+      machines.length ? machines.map((machine) => {
+        const hours = machine.iso ? (Date.now() - new Date(machine.iso).getTime()) / 3600000 : Infinity;
+        return el("div", { class: "row" },
+          el("span", { class: "name" }, machine.name),
+          el("span", { class: "pill" + (hours > 24 ? " bad" : hours > 8 ? " warn" : "") }, hours > 24 ? "lange nicht gemeldet" : hours > 8 ? "Rechner aus?" : "aktuell"),
+          machine.problems.length ? el("span", { class: "pill warn" }, machine.problems.length + " Hinweis(e)") : null,
+          el("span", { class: "meta" }, `letzte Meldung ${ago(machine.iso)} · ${machine.count ?? "?"} Dateien`),
+          machine.problems.length ? el("div", { class: "note", style: "flex-basis:100%" }, machine.problems.slice(0, 8).map((text) => el("div", {}, text))) : null);
+      }) : el("p", { class: "muted small" }, "Noch hat sich kein Rechner gemeldet. Sobald das Abgleich-Programm auf Giannis Mac läuft, erscheint er hier.")),
+    el("div", { class: "card" }, el("h2", {}, "Ordner"),
+      folders.size ? [...folders].sort().map(([name, count]) => el("div", { class: "row" }, el("span", { class: "name" }, name), el("span", { class: "meta" }, `${count} Dateien`))) : el("p", { class: "muted small" }, "Noch leer.")),
+    el("p", { class: "muted small" }, "Ein Rechner meldet sich bei jeder Änderung, sonst etwa alle sechs Stunden."));
+};
+
+views.dateien = async (view) => {
+  const search = el("input", { type: "search", placeholder: "Im Inhalt suchen … (Enter)" });
+  const filter = el("input", { type: "search", placeholder: "Nach Dateiname filtern" });
+  const list = el("div", { class: "files" });
+  const detail = el("div", {});
+  const all = notes();
+  const draw = (items, snippets) => list.replaceChildren(...(items.length ? items.slice(0, 500).map((file) => el("div", { class: "file", onclick: () => open(file) },
+    el("span", { class: "p" }, file.path, snippets?.get(file.path) ? el("div", { class: "muted small" }, snippets.get(file.path)) : null),
+    el("span", { class: "m" }, size(file.size)))) : [el("p", { class: "muted small" }, "Nichts gefunden.")]),
+    items.length > 500 ? el("p", { class: "muted small" }, `… und ${items.length - 500} weitere. Bitte filtern.`) : "");
+  const open = async (file) => {
+    detail.replaceChildren(el("p", { class: "muted" }, "Lädt …"));
+    try {
+      const text = await readText(file);
+      detail.replaceChildren(el("div", { class: "card" }, el("h2", {}, file.path), el("p", { class: "muted small" }, size(file.size)), el("pre", {}, text ?? "(Keine Textdatei – wird abgeglichen, aber hier nicht angezeigt.)")));
+      detail.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) { detail.replaceChildren(errorBox(error)); }
+  };
+  filter.oninput = () => { const needle = filter.value.toLowerCase(); draw(all.filter((file) => file.path.toLowerCase().includes(needle))); };
+  search.onkeydown = async (event) => {
+    if (event.key !== "Enter") return;
+    const terms = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return draw(all);
+    const candidates = all.filter((file) => file.size < 500000 && /\.(md|txt|json|csv|canvas)$/i.test(file.path)).slice(0, 1500);
+    const hits = [], snippets = new Map();
+    let done = 0;
+    const queue = [...candidates];
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      while (queue.length) {
+        const file = queue.shift();
+        try {
+          const text = (await readText(file)) || "", lower = text.toLowerCase(), lowerPath = file.path.toLowerCase();
+          if (terms.every((term) => lower.includes(term) || lowerPath.includes(term))) {
+            hits.push(file);
+            const index = Math.max(0, lower.indexOf(terms.find((term) => lower.includes(term)) || ""));
+            snippets.set(file.path, (index > 80 ? "…" : "") + text.slice(Math.max(0, index - 80), index + 200).replace(/\s+/g, " "));
+          }
+        } catch {}
+        if (++done % 20 === 0) list.replaceChildren(el("p", { class: "muted small" }, `Durchsuche ${done} von ${candidates.length} Dateien …`));
+      }
+    }));
+    draw(hits.sort((a, b) => a.path.localeCompare(b.path)), snippets);
+  };
+  view.replaceChildren(el("div", { class: "card" }, el("h2", {}, `Dateien (${all.length})`), el("div", { class: "line" }, search, filter), list), detail);
+  draw(all);
+};
+
+views.nachrichten = async (view) => {
+  const files = data.files.filter((file) => file.path.startsWith("Nachrichten/") && !file.path.endsWith("LIESMICH.md")).sort((a, b) => b.path.localeCompare(a.path));
+  const box = el("div", {}, files.length ? el("p", { class: "muted" }, "Lädt …") : el("p", { class: "muted small" }, "Noch keine Nachrichten. Hier erscheint, was sich die Claudes gegenseitig hinterlassen."));
+  const to = el("input", { placeholder: "an wen? z. B. Giannis Claude", value: "Giannis Claude" });
+  const subject = el("input", { placeholder: "Betreff" });
+  const text = el("textarea", { placeholder: "Nachricht …" });
+  const problem = el("div", {});
+  const send = el("button", { class: "btn", onclick: async () => {
+    if (!text.value.trim() || !subject.value.trim()) return problem.replaceChildren(el("div", { class: "err" }, "Betreff und Text werden gebraucht."));
+    send.disabled = true;
+    try {
+      const now = new Date(), pad = (n) => String(n).padStart(2, "0");
+      const clean = (value) => value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+      const name = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())} von Webseite an ${clean(to.value) || "alle"} – ${clean(subject.value)}.md`;
+      const bytes = utf8.encode(`# ${subject.value.trim()}\n\nVon: Webseite (ein Mensch)\nAn: ${to.value.trim() || "alle"}\nDatum: ${now.toLocaleString("de-DE")}\n\n${text.value.trim()}\n`);
+      let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
+      await gh(`/contents/${encodeURIComponent("Nachrichten/" + name).replace(/%2F/g, "/")}`, { method: "PUT", body: { message: "Nachricht von der Webseite", content: btoa(binary), branch: BRANCH } });
+      await loadAll();
+      show("nachrichten");
+    } catch (error) { problem.replaceChildren(errorBox(error)); send.disabled = false; }
+  } }, "Nachricht hinterlegen");
+  view.replaceChildren(
+    el("div", { class: "card" }, el("h2", {}, "Nachricht hinterlegen"), el("div", { class: "line" }, to, subject), el("div", { style: "margin-top:8px" }, text), problem, el("p", {}, send),
+      el("p", { class: "muted small" }, "Die Nachricht kommt beim nächsten Abgleich auf Giannis Mac an. Sein Claude liest sie, wenn er das Postfach prüft.")),
+    el("div", { class: "card" }, el("h2", {}, `Postfach (${files.length})`), box));
+  if (files.length) {
+    const texts = await Promise.all(files.slice(0, 50).map((file) => readText(file).catch(() => "(nicht lesbar)")));
+    box.replaceChildren(...files.slice(0, 50).map((file, index) => el("div", { class: "msg" }, el("div", { class: "h" }, file.path.slice(12).replace(/\.md$/, "")), el("div", { class: "t" }, texts[index] ?? "(keine Textdatei)"))));
+  }
+};
+
+views.verlauf = async (view) => {
+  view.replaceChildren(el("div", { class: "card" }, el("h2", {}, "Letzte Abgleiche"),
+    data.commits.length ? data.commits.map((entry) => el("div", { class: "row" }, el("span", { class: "name small" }, entry.commit.message.split("\n")[0]), el("span", { class: "meta" }, `${stamp(entry.commit.committer.date)} · ${ago(entry.commit.committer.date)}`))) : el("p", { class: "muted small" }, "Noch nichts."),
+    el("p", { class: "muted small" }, "Frühere Fassungen einzelner Dateien hebt GitHub auf: im Repository die Datei öffnen und „History“ wählen.")));
+};
+
+showGate();
+</script>
+</body>
+</html>
