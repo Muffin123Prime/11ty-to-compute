@@ -138,7 +138,22 @@
     transition: color .5s var(--ease);
     animation: fade 1s 1s both;
   }
-  .listhead button { font-size: inherit; letter-spacing: inherit; text-transform: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .listhead .nav { display: flex; align-items: baseline; gap: .6rem; }
+  .listhead .nav button { font-size: 1.3rem; line-height: 1; padding: .3rem .5rem; margin: -.3rem 0; color: var(--fg); transition: opacity .3s; }
+  .listhead .nav button:disabled { opacity: .2; cursor: default; }
+  .listhead #monthLabel { color: var(--fg); font-weight: 600; min-width: 8.5em; text-align: center; }
+  .listhead #monthSum { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tools { margin-top: 2.5rem; font-size: .85rem; color: var(--dim); transition: color .5s var(--ease); animation: fade 1s 1.1s both; }
+  .tools .btns { display: flex; flex-wrap: wrap; gap: .6rem; margin: .9rem 0 1.1rem; }
+  .tools .btns button {
+    padding: .7rem 1.1rem; border: 1.5px solid var(--line); border-radius: 99px; color: var(--fg);
+    font-size: .7rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+    transition: border-color .3s, transform .2s var(--ease);
+  }
+  .tools .btns button:active { transform: scale(.96); }
+  .tools .btns button.due { border-color: var(--fg); background: var(--fg); color: var(--bg); }
+  body.running .tools .btns button.due { color: #000; }
+  .tools #backupInfo.due { color: var(--fg); font-weight: 600; }
   ul { list-style: none; padding: 0; }
   .entry { border-bottom: 1px solid var(--line); transition: border-color .5s var(--ease); animation: rise .6s var(--ease) both; }
   .entry.gone { animation: leave .35s var(--ease) forwards; }
@@ -247,11 +262,26 @@
   </dl>
 
   <div class="listhead">
-    <span>Einträge</span>
-    <button type="button" id="export" hidden>Als CSV sichern</button>
+    <span class="nav">
+      <button type="button" id="prev" aria-label="Vorheriger Monat">‹</button>
+      <span id="monthLabel" aria-live="polite"></span>
+      <button type="button" id="next" aria-label="Nächster Monat">›</button>
+    </span>
+    <span id="monthSum"></span>
   </div>
   <ul id="list"></ul>
-  <p class="empty" id="empty" hidden>Noch nichts erfasst. Drück auf Start, wenn du anfängst.</p>
+  <p class="empty" id="empty" hidden></p>
+
+  <footer class="tools" id="tools" hidden>
+    <p id="backupInfo"></p>
+    <div class="btns">
+      <button type="button" id="backup">Sicherung speichern</button>
+      <button type="button" id="restore">Sicherung laden</button>
+      <button type="button" id="export">Monat als CSV</button>
+    </div>
+    <p>Deine Stunden liegen nur in diesem Browser auf diesem Gerät. Die Sicherung ist eine Datei mit allen Einträgen und Fotos. Leg sie regelmäßig woanders ab (Mail an dich selbst, Cloud), dann geht nichts verloren, auch wenn das Handy weg ist.</p>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  </footer>
 </main>
 
 <div class="veil"></div>
@@ -281,6 +311,8 @@
   const $ = (id) => document.getElementById(id);
   const RUN_KEY = 'stunden.start';
   const PENDING_KEY = 'stunden.pending';
+  const MIRROR_KEY = 'stunden.mirror';
+  const BACKUP_KEY = 'stunden.backup';
   const pad = (n) => String(n).padStart(2, '0');
 
   /* ---------- Speicher (IndexedDB, bleibt auf diesem Gerät) ---------- */
@@ -299,6 +331,25 @@
     });
   };
   let entries = [];
+  // Zweite Kopie ohne Fotos, falls die Datenbank des Browsers einmal ausfällt
+  const mirror = () => {
+    try { localStorage.setItem(MIRROR_KEY, JSON.stringify(entries.map(({ photo, ...rest }) => rest))); } catch {}
+  };
+  const clean = (e) => {
+    if (!e || !Number.isFinite(e.start) || !Number.isFinite(e.end) || e.end < e.start) return null;
+    const photo = typeof e.photo === 'string' && e.photo.startsWith('data:image/') ? e.photo : '';
+    return { id: e.start, start: e.start, end: e.end, note: typeof e.note === 'string' ? e.note : '', photo };
+  };
+  // Fügt nur hinzu, was noch fehlt; vorhandene Einträge werden nie überschrieben
+  const addMissing = async (incoming) => {
+    const have = new Set(entries.map((e) => e.id));
+    const fresh = incoming.map(clean).filter((e) => e && !have.has(e.id) && have.add(e.id));
+    if (fresh.length) {
+      await store('readwrite', (s) => { let r; fresh.forEach((e) => { r = s.put(e); }); return r; });
+      entries = entries.concat(fresh).sort((a, b) => b.start - a.start);
+    }
+    return fresh.length;
+  };
 
   /* ---------- Formatierung ---------- */
   const hm = (ms) => { const m = Math.round(ms / 60000); return Math.floor(m / 60) + ':' + pad(m % 60); };
@@ -447,6 +498,8 @@
     catch { alert('Speichern hat nicht geklappt. Ist der Speicher voll?'); return; }
     entries.unshift(entry);
     entries.sort((a, b) => b.start - a.start);
+    mirror();
+    view = monthOf(entry.start);
     closeSheet();
     render(entry.id);
   });
@@ -471,12 +524,28 @@
     $('sumDay').textContent = hm(sum(day));
     $('sumWeek').textContent = hm(sum(week));
     $('sumMonth').textContent = hm(sum(month));
+    const inView = all.reduce((t, e) => t + (monthOf(e.start) === view ? e.end - e.start : 0), 0);
+    $('monthSum').textContent = hm(inView) + ' h';
   };
+
+  /* ---------- Monatsverlauf ---------- */
+  const monthOf = (t) => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
+  let view = monthOf(Date.now());
+  const shown = () => entries.filter((e) => monthOf(e.start) === view);
+  const step = (by) => { view += by; render(-1); };
+  $('prev').addEventListener('click', () => step(-1));
+  $('next').addEventListener('click', () => step(1));
 
   const render = (freshId) => {
     const list = $('list');
     list.textContent = '';
-    entries.forEach((e, i) => {
+    const now = monthOf(Date.now());
+    const oldest = entries.length ? monthOf(entries[entries.length - 1].start) : now;
+    $('prev').disabled = view <= Math.min(oldest, now);
+    $('next').disabled = view >= now;
+    $('monthLabel').textContent = new Date(Math.floor(view / 12), view % 12, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    const month = shown();
+    month.forEach((e, i) => {
       const li = document.createElement('li');
       li.className = 'entry';
       li.style.animationDelay = (e.id === freshId ? 0 : freshId ? -1000 : 1000 + Math.min(i, 8) * 60) + 'ms';
@@ -511,6 +580,7 @@
         clearTimeout(armed);
         await store('readwrite', (s) => s.delete(e.id));
         entries = entries.filter((x) => x.id !== e.id);
+        mirror();
         li.classList.add('gone');
         setTimeout(() => render(-1), 350);
       });
@@ -519,27 +589,74 @@
       row.addEventListener('click', () => row.setAttribute('aria-expanded', li.classList.toggle('open')));
       li.append(row, more); list.append(li);
     });
-    $('empty').hidden = entries.length > 0;
-    $('export').hidden = entries.length === 0;
+    $('empty').hidden = month.length > 0;
+    $('empty').textContent = entries.length ? 'In diesem Monat ist nichts erfasst.' : 'Noch nichts erfasst. Drück auf Start, wenn du anfängst.';
+    $('tools').hidden = false;
+    $('export').disabled = month.length === 0;
+    renderBackupInfo();
     renderSums();
   };
 
   $('zoom').addEventListener('click', () => $('zoom').classList.remove('on'));
 
-  /* ---------- CSV ---------- */
+  /* ---------- Sicherung ---------- */
+  const download = (blob, name) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const renderBackupInfo = () => {
+    const last = Number(localStorage.getItem(BACKUP_KEY)) || 0;
+    const open = entries.filter((e) => e.end > last).length;
+    const days = Math.floor((Date.now() - last) / 864e5);
+    const when = !last ? 'Noch keine Sicherung gemacht' : 'Letzte Sicherung: ' + (days < 1 ? 'heute' : days === 1 ? 'gestern' : 'vor ' + days + ' Tagen');
+    $('backupInfo').textContent = !entries.length ? 'Noch keine Einträge.' : when + (open ? ' · ' + open + (open === 1 ? ' Eintrag' : ' Einträge') + ' noch nicht gesichert' : ' · alles gesichert');
+    $('backupInfo').classList.toggle('due', open > 0);
+    $('backup').classList.toggle('due', open > 0);
+    $('backup').disabled = !entries.length;
+  };
+
+  $('backup').addEventListener('click', async () => {
+    const name = 'stunden-sicherung-' + new Date().toISOString().slice(0, 10) + '.json';
+    const json = JSON.stringify({ app: 'stunden', version: 1, saved: Date.now(), entries });
+    const file = new File([json], name, { type: 'application/json' });
+    // Am Handy öffnet sich das Teilen-Menü (Dateien, Mail, Cloud), sonst wird die Datei geladen
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); }
+      catch (err) { if (err.name === 'AbortError') return; download(file, name); }
+    } else download(file, name);
+    localStorage.setItem(BACKUP_KEY, Date.now());
+    renderBackupInfo();
+  });
+
+  $('restore').addEventListener('click', () => $('restoreFile').click());
+  $('restoreFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || !Array.isArray(data.entries)) throw new Error('format');
+      const added = await addMissing(data.entries);
+      mirror();
+      if (entries.length) view = monthOf(entries[0].start);
+      render(-1);
+      alert(added ? added + (added === 1 ? ' Eintrag' : ' Einträge') + ' wiederhergestellt.' : 'Alle Einträge aus der Datei waren schon da.');
+    } catch { alert('Das ist keine gültige Sicherungsdatei.'); }
+  });
+
+  /* ---------- CSV für den gezeigten Monat ---------- */
   $('export').addEventListener('click', () => {
     const q = (v) => { v = String(v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    const num = (ms) => (ms / 36e5).toFixed(2).replace('.', ',');
+    const month = shown().reverse();
     const rows = [['Datum', 'Start', 'Ende', 'Stunden', 'Notiz', 'Foto']];
-    [...entries].reverse().forEach((e) => rows.push([
-      new Date(e.start).toLocaleDateString('de-DE'), clockTime(e.start), clockTime(e.end),
-      ((e.end - e.start) / 36e5).toFixed(2).replace('.', ','), e.note, e.photo ? 'ja' : '',
+    month.forEach((e) => rows.push([
+      new Date(e.start).toLocaleDateString('de-DE'), clockTime(e.start), clockTime(e.end), num(e.end - e.start), e.note, e.photo ? 'ja' : '',
     ]));
-    const blob = new Blob(['﻿' + rows.map((r) => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'stunden-' + new Date().toISOString().slice(0, 10) + '.csv';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    rows.push(['Summe', '', '', num(month.reduce((t, e) => t + e.end - e.start, 0)), '', '']);
+    const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' });
+    download(blob, 'stunden-' + Math.floor(view / 12) + '-' + pad(view % 12 + 1) + '.csv');
   });
 
   /* ---------- Los ---------- */
@@ -547,8 +664,11 @@
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('instant')));
   window.addEventListener('resize', aimFlood);
 
-  store('readonly', (s) => s.getAll()).then((all) => {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  store('readonly', (s) => s.getAll()).then(async (all) => {
     entries = all.sort((a, b) => b.start - a.start);
+    try { await addMissing(JSON.parse(localStorage.getItem(MIRROR_KEY)) || []); } catch {}
+    mirror();
     render();
     try {
       const p = JSON.parse(localStorage.getItem(PENDING_KEY));
