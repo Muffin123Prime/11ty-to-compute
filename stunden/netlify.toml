@@ -1,0 +1,4 @@
+# Netlify liefert nur die Seite selbst aus, nicht den Quelltext der Funktion
+[build]
+  command = "mkdir -p dist && cp index.html dist/index.html"
+  publish = "dist"

@@ -154,6 +154,10 @@
   .tools .btns button.due { border-color: var(--fg); background: var(--fg); color: var(--bg); }
   body.running .tools .btns button.due { color: #000; }
   .tools #backupInfo.due { color: var(--fg); font-weight: 600; }
+  .cloud { padding: .8rem 0 0; font-size: .8rem; color: var(--dim); transition: color .5s var(--ease); animation: fade 1s 1s both; }
+  .cloud.warn { color: var(--fg); font-weight: 600; }
+  .cloud::before { content: "○ "; }
+  .cloud.ok::before { content: "● "; }
   ul { list-style: none; padding: 0; }
   .entry { border-bottom: 1px solid var(--line); transition: border-color .5s var(--ease); animation: rise .6s var(--ease) both; }
   .entry.gone { animation: leave .35s var(--ease) forwards; }
@@ -260,6 +264,7 @@
     <div><dt>Woche</dt><dd id="sumWeek">0:00</dd></div>
     <div><dt>Monat</dt><dd id="sumMonth">0:00</dd></div>
   </dl>
+  <p class="cloud" id="cloud" role="status"></p>
 
   <div class="listhead">
     <span class="nav">
@@ -278,8 +283,9 @@
       <button type="button" id="backup">Sicherung speichern</button>
       <button type="button" id="restore">Sicherung laden</button>
       <button type="button" id="export">Monat als CSV</button>
+      <button type="button" id="copyLink" hidden>Meinen Link kopieren</button>
     </div>
-    <p>Deine Stunden liegen nur in diesem Browser auf diesem Gerät. Die Sicherung ist eine Datei mit allen Einträgen und Fotos. Leg sie regelmäßig woanders ab (Mail an dich selbst, Cloud), dann geht nichts verloren, auch wenn das Handy weg ist.</p>
+    <p id="toolsText"></p>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
   </footer>
 </main>
@@ -326,7 +332,7 @@
     const tx = (await db).transaction('entries', mode);
     const req = fn(tx.objectStore('entries'));
     return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(req.result);
+      tx.oncomplete = () => resolve(req && req.result);
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
   };
@@ -502,6 +508,7 @@
     view = monthOf(entry.start);
     closeSheet();
     render(entry.id);
+    sync();
   });
 
   let dropArmed = 0;
@@ -564,6 +571,7 @@
       const more = document.createElement('div'); more.className = 'more';
       const inner = document.createElement('div');
       if (e.note) { const p = document.createElement('p'); p.textContent = e.note; inner.append(p); }
+      if (e.photoMissing) { const p = document.createElement('p'); p.textContent = 'Foto wird geladen …'; inner.append(p); }
       if (e.photo) {
         const img = document.createElement('img'); img.src = e.photo; img.alt = 'Foto zum Eintrag'; img.loading = 'lazy';
         img.addEventListener('click', () => { $('zoom').firstElementChild.src = e.photo; $('zoom').classList.add('on'); });
@@ -581,6 +589,7 @@
         await store('readwrite', (s) => s.delete(e.id));
         entries = entries.filter((x) => x.id !== e.id);
         mirror();
+        if (key) { localStorage.setItem(DELETES_KEY, JSON.stringify(deletes().concat(e.id))); sync(); }
         li.classList.add('gone');
         setTimeout(() => render(-1), 350);
       });
@@ -594,10 +603,130 @@
     $('tools').hidden = false;
     $('export').disabled = month.length === 0;
     renderBackupInfo();
+    renderCloud();
     renderSums();
   };
 
   $('zoom').addEventListener('click', () => $('zoom').classList.remove('on'));
+
+  /* ---------- Online-Sicherung ---------- */
+  // Der Schlüssel kommt einmalig über den persönlichen Link (#k=…) und bleibt dann auf dem Gerät
+  const API = 'https://stunden-timer.netlify.app/api';
+  const KEY_KEY = 'stunden.key';
+  const DELETES_KEY = 'stunden.deletes';
+  const fromLink = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (fromLink) {
+    localStorage.setItem(KEY_KEY, fromLink);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const key = localStorage.getItem(KEY_KEY) || '';
+  let cloud = key ? 'busy' : 'off';
+  let syncing = false;
+  let again = false;
+  const deletes = () => { try { return JSON.parse(localStorage.getItem(DELETES_KEY)) || []; } catch { return []; } };
+  const put = (e) => store('readwrite', (s) => s.put(e));
+  const putAll = (list) => store('readwrite', (s) => { list.forEach((e) => s.put(e)); });
+
+  const api = async (method, path, body) => {
+    const res = await fetch(API + path, {
+      method,
+      headers: { authorization: 'Bearer ' + key, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 401) throw Object.assign(new Error('denied'), { denied: true });
+    if (!res.ok && res.status !== 404 && res.status !== 410) throw new Error('http ' + res.status);
+    return { status: res.status, data: await res.json() };
+  };
+
+  const renderCloud = () => {
+    const waiting = entries.filter((e) => !e.synced).length + deletes().length;
+    const n = waiting === 1 ? '1 Änderung wartet' : waiting + ' Änderungen warten';
+    const text = {
+      off: 'Nur auf diesem Gerät gespeichert',
+      busy: 'Wird online gesichert …',
+      ok: waiting ? 'Wird online gesichert …' : 'Alles online gesichert',
+      offline: waiting ? n + ' auf die Online-Sicherung. Das wird automatisch nachgeholt, sobald du Netz hast.' : 'Gerade keine Verbindung zur Online-Sicherung',
+      denied: 'Dein persönlicher Link ist ungültig, die Online-Sicherung ist aus.',
+    }[cloud];
+    $('cloud').textContent = text;
+    $('cloud').classList.toggle('ok', cloud === 'ok' && !waiting);
+    $('cloud').classList.toggle('warn', cloud === 'denied' || (cloud === 'offline' && waiting > 0));
+  };
+
+  const sync = async () => {
+    if (!key) return;
+    if (syncing) { again = true; return; }
+    syncing = true; again = false;
+    let changed = false;
+    try {
+      // 1. Löschungen weitergeben
+      for (const id of deletes()) {
+        await api('DELETE', '/entries/' + id);
+        localStorage.setItem(DELETES_KEY, JSON.stringify(deletes().filter((x) => x !== id)));
+      }
+      const remote = (await api('GET', '/entries')).data;
+      const there = new Set(remote.ids);
+      const gone = new Set(remote.deleted);
+
+      // 2. Was auf einem anderen Gerät gelöscht wurde, auch hier entfernen
+      for (const e of entries.filter((x) => gone.has(x.id))) {
+        await store('readwrite', (s) => s.delete(e.id));
+        entries = entries.filter((x) => x.id !== e.id);
+        changed = true;
+      }
+
+      // 3. Hochladen, was online noch fehlt
+      for (const e of entries.slice()) {
+        if (e.synced && there.has(e.id)) continue;
+        if (e.photoMissing) continue;
+        const { synced, photoMissing, ...body } = e;
+        const res = await api('PUT', '/entries/' + e.id, body);
+        if (res.status === 200) { e.synced = true; await put(e); renderCloud(); }
+      }
+
+      // 4. Herunterladen, was auf diesem Gerät noch fehlt
+      const have = new Set(entries.map((e) => e.id));
+      const waiting = new Set(deletes());
+      const missing = remote.ids.filter((id) => !have.has(id) && !waiting.has(id));
+      for (let i = 0; i < missing.length; i += 50) {
+        const { data } = await api('POST', '/entries/get', { ids: missing.slice(i, i + 50) });
+        const fresh = data.entries
+          .map((r) => { const e = clean(r); return e && { ...e, synced: true, photoMissing: Boolean(r.hasPhoto) }; })
+          .filter((e) => e && !have.has(e.id) && have.add(e.id));
+        await putAll(fresh);
+        entries = entries.concat(fresh);
+        changed = changed || fresh.length > 0;
+      }
+      entries.sort((a, b) => b.start - a.start);
+      if (changed) { mirror(); render(-1); }
+      cloud = 'ok'; renderCloud();
+
+      // 5. Fotos nachladen
+      for (const e of entries.filter((x) => x.photoMissing)) {
+        const res = await api('GET', '/photos/' + e.id);
+        const photo = res.status === 200 && typeof res.data.photo === 'string' && res.data.photo.startsWith('data:image/') ? res.data.photo : '';
+        e.photo = photo; e.photoMissing = false;
+        await put(e);
+        if (monthOf(e.start) === view) render(-1);
+      }
+    } catch (err) {
+      cloud = err.denied ? 'denied' : 'offline';
+    } finally {
+      syncing = false;
+      renderCloud();
+      if (again) sync();
+    }
+  };
+  window.addEventListener('online', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  setInterval(() => { if (!document.hidden) sync(); }, 60000);
+
+  $('copyLink').addEventListener('click', async () => {
+    const link = location.origin + location.pathname + '#k=' + key;
+    try { await navigator.clipboard.writeText(link); $('copyLink').textContent = 'Kopiert'; }
+    catch { prompt('Dein persönlicher Link:', link); }
+    setTimeout(() => { $('copyLink').textContent = 'Meinen Link kopieren'; }, 2000);
+  });
 
   /* ---------- Sicherung ---------- */
   const download = (blob, name) => {
@@ -611,8 +740,13 @@
     const days = Math.floor((Date.now() - last) / 864e5);
     const when = !last ? 'Noch keine Sicherung gemacht' : 'Letzte Sicherung: ' + (days < 1 ? 'heute' : days === 1 ? 'gestern' : 'vor ' + days + ' Tagen');
     $('backupInfo').textContent = !entries.length ? 'Noch keine Einträge.' : when + (open ? ' · ' + open + (open === 1 ? ' Eintrag' : ' Einträge') + ' noch nicht gesichert' : ' · alles gesichert');
+    $('backupInfo').hidden = Boolean(key);
     $('backupInfo').classList.toggle('due', open > 0);
-    $('backup').classList.toggle('due', open > 0);
+    $('backup').classList.toggle('due', open > 0 && !key);
+    $('copyLink').hidden = !key;
+    $('toolsText').textContent = key
+      ? 'Deine Stunden werden automatisch online gesichert. Auf einem neuen Gerät öffnest du einfach deinen persönlichen Link, dann ist alles wieder da. Die Sicherungsdatei ist nur eine zusätzliche Kopie.'
+      : 'Deine Stunden liegen nur in diesem Browser auf diesem Gerät. Öffne deinen persönlichen Link, damit sie automatisch online gesichert werden, oder leg die Sicherungsdatei regelmäßig woanders ab.';
     $('backup').disabled = !entries.length;
   };
 
@@ -641,6 +775,7 @@
       mirror();
       if (entries.length) view = monthOf(entries[0].start);
       render(-1);
+      sync();
       alert(added ? added + (added === 1 ? ' Eintrag' : ' Einträge') + ' wiederhergestellt.' : 'Alle Einträge aus der Datei waren schon da.');
     } catch { alert('Das ist keine gültige Sicherungsdatei.'); }
   });
@@ -652,7 +787,7 @@
     const month = shown().reverse();
     const rows = [['Datum', 'Start', 'Ende', 'Stunden', 'Notiz', 'Foto']];
     month.forEach((e) => rows.push([
-      new Date(e.start).toLocaleDateString('de-DE'), clockTime(e.start), clockTime(e.end), num(e.end - e.start), e.note, e.photo ? 'ja' : '',
+      new Date(e.start).toLocaleDateString('de-DE'), clockTime(e.start), clockTime(e.end), num(e.end - e.start), e.note, e.photo || e.photoMissing ? 'ja' : '',
     ]));
     rows.push(['Summe', '', '', num(month.reduce((t, e) => t + e.end - e.start, 0)), '', '']);
     const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' });
@@ -670,6 +805,7 @@
     try { await addMissing(JSON.parse(localStorage.getItem(MIRROR_KEY)) || []); } catch {}
     mirror();
     render();
+    sync();
     try {
       const p = JSON.parse(localStorage.getItem(PENDING_KEY));
       if (p && p.start && p.end) openSheet(p);
