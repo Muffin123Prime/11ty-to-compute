@@ -1,4 +1,5 @@
-# Netlify liefert nur die Seite selbst aus, nicht den Quelltext der Funktion
+# Netlify stellt nur den Speicher (netlify/functions) bereit.
+# Die Seite selbst liegt bei GitHub Pages, hierher verirrte Besucher werden weitergeleitet.
 [build]
-  command = "mkdir -p dist && cp index.html dist/index.html"
+  command = "mkdir -p dist && cp netlify/weiterleitung.html dist/index.html"
   publish = "dist"
