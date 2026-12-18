@@ -72,7 +72,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0e1820
   <button class="btn" id="bStart">Weiter</button>
   <div id="startErr"></div>
   <div id="oldRooms"></div>
-  <p class="muted" style="margin-top:26px"><a href="#" id="bDiag" style="color:#aab6c2">Technik-Info</a> · Version 1.2</p>
+  <p class="muted" style="margin-top:26px"><a href="#" id="bDiag" style="color:#aab6c2">Technik-Info</a> · Version 1.3</p>
 </section>
 
 <!-- 2 Wohnung -->
@@ -96,9 +96,10 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0e1820
   <h2>So geht's</h2>
   <div class="tip"><div class="ic">💡</div><div><b>Licht an, Vorhänge auf.</b> Der Raum soll aufgeräumt und hell sein.</div></div>
   <div class="tip"><div class="ic">📍</div><div><b>Stell dich in die Mitte</b> des Raums. Türen offen lassen.</div></div>
-  <div class="tip"><div class="ic">📱</div><div><b>Handy hochkant</b>, nah vor der Brust. Beim Drehen bleibt das Handy <b>an derselben Stelle</b>: Du gehst um das Handy herum, nicht das Handy um dich.</div></div>
+  <div class="tip"><div class="ic">📱</div><div><b>Handy hochkant, nah am Körper.</b> Das ist das Wichtigste: Das Handy bleibt beim Drehen <b>immer über derselben Stelle</b>. Du gehst in kleinen Schritten um das Handy herum. Nicht mit ausgestrecktem Arm im Kreis schwenken, sonst sieht man später Schnitte im Bild.</div></div>
+  <div class="tip"><div class="ic">🔑</div><div><b>Trick:</b> Leg einen Schlüssel auf den Boden und halte das Handy die ganze Zeit genau darüber. Am Ende wieder mitnehmen.</div></div>
   <div class="tip"><div class="ic">🔒</div><div><b>Nichts Privates im Bild.</b> Keine Personen, keine Zettel mit WLAN-Passwort oder Türcode, keine offenen Unterlagen. Die Bilder kommen später auf die Website.</div></div>
-  <div class="tip"><div class="ic">🎯</div><div><b>Ziele auf die Punkte.</b> Halte kurz still, das Foto wird von selbst gemacht. Es sind 29 Fotos, das dauert etwa 2 Minuten.</div></div>
+  <div class="tip"><div class="ic">🎯</div><div><b>Ziele auf die Punkte.</b> Halte kurz still, das Foto wird von selbst gemacht. Es sind 61 Fotos, das dauert etwa 4 Minuten. Dafür wird das Bild sauber.</div></div>
   <button class="btn" id="bScan">Kamera starten</button>
   <div id="roomErr"></div>
 </section>
@@ -149,20 +150,23 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0e1820
    die Lage des Handys. Daraus wird später am Computer ein 360°-Bild gerechnet.
    Welt: x = Osten, y = Norden, z = oben. Gerät: x = rechts, y = oben am Bildschirm, z = zum Nutzer.
    ====================================================================== */
-const VERSION = '1.2';
+const VERSION = '1.3';
 const WOHNUNGEN = [{"slug":"amelie-chez-inez-studio-am-bodensee-2","name":"Amelie 01 · Wohlfühl-Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-apartment-am-bodensee","name":"Amelie 02 · Familien-Apartment","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-aparthotel-am-bodensee","name":"Amelie 03 · Aparthotel-Komfort","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-helles-studio-apartment","name":"Amelie 04 · Helles Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-grosses-apartment-am-bodensee-2","name":"Amelie 05 · Familien-Bestpreis","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-apartment-am-bodensee","name":"Amelie 06 · Gemütliches Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-grosses-apartment-am-bodensee","name":"Amelie 07 · Großes Familien-Apartment","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-am-bodensee","name":"Amelie 08 · Studio-Bestpreis","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-am-bodensee-3","name":"Amelie 09 · Komfort-Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-apartment-am-bodensee-3","name":"Amelie 10 · Familienliebling","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-classic-am-bodensee","name":"Amelie 11 · Romantik-Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-loft-am-bodensee","name":"Amelie 12 · Stilvolles Loft","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-apartment-am-bodensee-2","name":"Amelie 13 · Gästeliebling","gruppe":"Bodensee"},{"slug":"gina-stay-apartment-im-zentrum-am-meer","name":"Apartment im Zentrum am Meer","gruppe":"Bremerhaven"},{"slug":"the-fiete-11-1-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 1. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-12-2-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 2. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-13-3-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 3. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-14-4-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 4. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-02-1-og-links","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 1. OG links","gruppe":"Bremerhaven"},{"slug":"the-fiete-03-1-og-rechts","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 1. OG rechts","gruppe":"Bremerhaven"},{"slug":"the-fiete-04-2-og-links","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 2. OG links","gruppe":"Bremerhaven"},{"slug":"the-fiete-05-2-og-rechts","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 2. OG rechts","gruppe":"Bremerhaven"},{"slug":"the-fiete-06-3-og-links","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 3. OG links","gruppe":"Bremerhaven"},{"slug":"the-fiete-07-3-og-rechts","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 3. OG rechts","gruppe":"Bremerhaven"},{"slug":"the-fiete-01-eg","name":"THE FIETE · Apartment im Erdgeschoss für 2","gruppe":"Bremerhaven"},{"slug":"the-fiete-08-dg-links","name":"THE FIETE · Dachgeschoss mit Balkon für 6","gruppe":"Bremerhaven"},{"slug":"the-fiete-09-dg-rechts","name":"THE FIETE · Dachgeschoss-Wohnung für 4","gruppe":"Bremerhaven"},{"slug":"the-fiete-10-loft","name":"THE FIETE · Loft für 6","gruppe":"Bremerhaven"},{"slug":"gina-stay-zentrale-wohnung-an-der-nordsee","name":"Zentrale Wohnung an der Nordsee","gruppe":"Bremerhaven"},{"slug":"gina-stay-zentrales-apartment-in-top-lage","name":"zentrales Apartment in Top-Lage","gruppe":"Bremerhaven"},{"slug":"gina-stay-gemuetliches-apartment-in-buesum","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gina-stay-gemuetliches-apartment-in-buesum-2","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gina-stay-gemuetliches-apartment-in-buesum-3","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gemuetliches-apartment-in-buesum","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gemuetliches-apartment-in-buesum-2","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gemuetliches-apartment-in-buesum-3","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gina-stay-neubau-wohnung-an-hamburg","name":"Neubau-Wohnung an Hamburg","gruppe":"Norderstedt"},{"slug":"3br-free-wifi-free-parking-balkon-near-hamburg","name":"Neubauwohnung mit Balkon bei Hamburg","gruppe":"Norderstedt"},{"slug":"charmante-wohnung-mit-kueche-und-queensize-betten","name":"Charmante Wohnung mit Küche und Queensize-Betten","gruppe":"Quedlinburg"},{"slug":"familienwohnung-mit-4-einzelbetten-und-terrasse","name":"Familienwohnung mit 4 Einzelbetten und Terrasse","gruppe":"Quedlinburg"},{"slug":"ferienwohnung-mit-queensize-betten-und-terrasse","name":"Ferienwohnung mit Queensize-Betten und Terrasse","gruppe":"Quedlinburg"},{"slug":"geraeumiges-apartment-mit-4-betten-in-quedlinburg","name":"Geräumiges Apartment mit 4 Betten in Quedlinburg","gruppe":"Quedlinburg"},{"slug":"stilvolle-ferienwohnung-mit-zwei-queensize-betten","name":"Stilvolle Ferienwohnung mit zwei Queensize-Betten","gruppe":"Quedlinburg"},{"slug":"zweizimmer-apartment-mit-4-betten-fuer-5-personen","name":"Zweizimmer-Apartment mit 4 Betten für 5 Personen","gruppe":"Quedlinburg"}];
 const RAEUME = ['Wohnzimmer', 'Schlafzimmer', 'Schlafzimmer 2', 'Schlafzimmer 3', 'Küche', 'Bad', 'Bad 2', 'Flur', 'Essbereich', 'Kinderzimmer', 'Balkon', 'Terrasse'];
 // Blickrichtungen: [Drehung in Grad ab Start, Neigung in Grad]. Dieselbe Liste benutzt das Zusammensetzen.
 const ZIELE = [];
-for (let y = 0; y < 360; y += 30) ZIELE.push([y, 0]);
-for (let y = 0; y < 360; y += 45) ZIELE.push([y, 42]);
-for (let y = 0; y < 360; y += 45) ZIELE.push([y, -42]);
-ZIELE.push([0, 90]);
+// Dicht gesetzt (61 Fotos): Jedes Foto steuert nur einen schmalen Streifen bei, so bleiben die Übergänge sauber.
+for (let y = 0; y < 360; y += 15) ZIELE.push([y, 0]);
+for (let y = 0; y < 360; y += 22.5) ZIELE.push([y, 40]);
+for (let y = 0; y < 360; y += 22.5) ZIELE.push([y, -40]);
+for (let y = 0; y < 360; y += 90) ZIELE.push([y, 72]);
+ZIELE.push([0, 90]);   // ein Foto genau nach oben: So liegt die Deckenlampe in einem einzigen Foto und wird nicht zerschnitten
 const RUNDEN = [
-  { von: 0, bis: 12, text: 'Handy gerade halten und einmal rundherum drehen' },
-  { von: 12, bis: 20, text: 'Jetzt das Handy schräg nach oben neigen und noch eine Runde drehen' },
-  { von: 20, bis: 28, text: 'Jetzt das Handy schräg nach unten neigen und noch eine Runde drehen' },
-  { von: 28, bis: 29, text: 'Zum Schluss: Handy flach halten, Kamera zur Decke' }
+  { von: 0, bis: 24, text: 'Handy gerade halten. Es bleibt an seiner Stelle, du gehst in kleinen Schritten darum herum' },
+  { von: 24, bis: 40, text: 'Jetzt das Handy schräg nach oben neigen und noch eine Runde' },
+  { von: 40, bis: 56, text: 'Jetzt das Handy schräg nach unten neigen und noch eine Runde' },
+  { von: 56, bis: 60, text: 'Jetzt die Decke: Handy steil nach oben, vier Fotos' },
+  { von: 60, bis: 61, text: 'Letztes Foto: Handy flach halten, Kamera genau zur Decke' }
 ];
 const FOV_LANG = 66;          // geschätzter Bildwinkel der langen Bildseite in Grad (wird später genau berechnet)
 const TREFFER_GRAD = 4;       // so genau muss gezielt werden
@@ -379,7 +383,7 @@ let wake = null;
 async function wachBleiben(an) { try { if (an && navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); else if (wake) { await wake.release(); wake = null; } } catch (e) {} }
 
 /* ---------------- Aufnahme ---------------- */
-const A = { an: false, modus: 'scan', fertig: [], beschaeftigt: false, start: null, raf: 0, thumbs: [], ruheSeit: 0, hinweisBis: 0, hinweis: '', letzteRunde: -1 };
+const A = { an: false, modus: 'scan', fertig: [], beschaeftigt: false, start: null, raf: 0, thumbs: [], ruheSeit: 0, hinweisBis: 0, hinweis: '', letzteRunde: -1, leinwand: [] };
 function hochkant() { const o = screen.orientation; if (o && typeof o.angle === 'number') return o.angle === 0; if (typeof window.orientation === 'number') return window.orientation === 0; return innerHeight >= innerWidth; }
 async function aufnahmeStart(modus, erlaubnis) {  // erlaubnis: schon im Fingertipp gestartete Anfrage (siehe sensorErlaubnis)
   A.modus = modus || 'scan'; $('roomErr').innerHTML = '';
@@ -459,11 +463,28 @@ function schleife() {
   if (trifft && A.ruheSeit && jetzt - A.ruheSeit >= 250 && !A.beschaeftigt) foto(best);
 }
 
+function schaerfe(c) { // Maß für die Schärfe: Unterschiede benachbarter Bildpunkte in einem Ausschnitt aus der Bildmitte
+  try {
+    const n = 320, m = schaerfe.c || (schaerfe.c = document.createElement('canvas')); m.width = n; m.height = n;
+    const g = m.getContext('2d', { willReadFrequently: true }); g.drawImage(c, Math.max(0, (c.width - n) / 2), Math.max(0, (c.height - n) / 2), n, n, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data; let sum = 0;
+    for (let y = 0; y < n - 1; y += 2) for (let x = 0; x < n - 1; x += 2) { const i = (y * n + x) * 4 + 1; sum += Math.abs(d[i] - d[i + 4]) + Math.abs(d[i] - d[i + n * 4]); }
+    return sum;
+  } catch (e) { return 0; }
+}
 async function foto(k) {
   A.beschaeftigt = true;
   try {
-    const v = $('video'), R = K.R.slice(), roh = K.roh.slice(); let w = v.videoWidth, h = v.videoHeight; const sc = Math.min(1, MAX_LANG / Math.max(w, h)); w = Math.round(w * sc); h = Math.round(h * sc);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h);
+    const v = $('video'); let w = v.videoWidth, h = v.videoHeight; const sc = Math.min(1, MAX_LANG / Math.max(w, h)); w = Math.round(w * sc); h = Math.round(h * sc);
+    // Drei Bilder kurz nacheinander, das schärfste wird behalten (hilft vor allem bei wenig Licht)
+    let c = null, R = null, roh = null, bestS = -1, bestI = -1;
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise(res => setTimeout(res, 70));
+      const zi = bestI === 0 ? 1 : 0, ziel = A.leinwand[zi] || (A.leinwand[zi] = document.createElement('canvas'));  // die Leinwand, auf der nicht das bisher beste Bild liegt
+      if (ziel.width !== w || ziel.height !== h) { ziel.width = w; ziel.height = h; }
+      const r1 = K.R.slice(), e1 = K.roh.slice(); ziel.getContext('2d').drawImage(v, 0, 0, w, h); const sch = schaerfe(ziel);
+      if (sch > bestS) { bestS = sch; bestI = zi; c = ziel; R = r1; roh = e1; }
+    }
     const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', JPEG_Q)); if (!blob) throw new Error('Foto konnte nicht gespeichert werden.');
     const buf = await blob.arrayBuffer(), nr = S.room.shots.length ? Math.max(...S.room.shots.map(s => s.nr)) + 1 : 0, file = 'img/' + String(nr).padStart(3, '0') + '.jpg';
     await dbPutBlob(S.room.key + '/' + file, buf);
