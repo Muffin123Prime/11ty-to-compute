@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14202b">
+<title>Ferienliebe Raum-Scan</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#14202b;color:#f4f1ea;font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none}
+h1{font-size:26px;margin:0 0 6px;line-height:1.2}
+h2{font-size:20px;margin:22px 0 8px}
+p{margin:8px 0}
+.screen{display:none;min-height:100%;padding:calc(18px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+.screen.on{display:block}
+.muted{color:#aab6c2;font-size:15px}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px 18px;margin:12px 0;font:600 18px/1.2 inherit;font-family:inherit;color:#1b1407;background:#e0b252;cursor:pointer;text-align:center}
+.btn:active{transform:translateY(1px);filter:brightness(.93)}
+.btn.sec{background:#243547;color:#f4f1ea}
+.btn.line{background:transparent;color:#f4f1ea;border:1.5px solid #4a5d70}
+.btn.warn{background:#8c2f2f;color:#fff}
+.btn[disabled]{opacity:.45}
+.btn.small{display:inline-block;width:auto;padding:10px 14px;font-size:15px;margin:4px 6px 4px 0;border-radius:10px}
+select,input[type=text]{width:100%;padding:14px;border-radius:12px;border:1.5px solid #4a5d70;background:#0e1820;color:#f4f1ea;font:inherit;margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{border:1.5px solid #4a5d70;border-radius:999px;padding:10px 15px;background:#0e1820;color:#f4f1ea;font:inherit;cursor:pointer}
+.chip.on{background:#e0b252;color:#1b1407;border-color:#e0b252;font-weight:600}
+.card{background:#1c2c3a;border-radius:14px;padding:14px 16px;margin:10px 0}
+.card h3{margin:0 0 2px;font-size:18px}
+.row{display:flex;align-items:center;gap:10px}
+.row>.grow{flex:1;min-width:0}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;background:#2e4357;color:#cfe0ee}
+.badge.ok{background:#235a3c;color:#c9f3d9}
+ol.steps{padding-left:22px;margin:8px 0}
+ol.steps li{margin:8px 0}
+.tip{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
+.tip .ic{flex:0 0 38px;height:38px;border-radius:50%;background:#243547;display:flex;align-items:center;justify-content:center;font-size:20px}
+.err{background:#5a1f1f;border-radius:12px;padding:12px 14px;margin:10px 0}
+.thumbs{display:flex;gap:6px;overflow-x:auto;padding:6px 0}
+.thumbs img{height:110px;border-radius:8px;flex:0 0 auto}
+/* Aufnahme */
+#cap{position:fixed;inset:0;background:#000;display:none;z-index:10}
+#cap.on{display:block}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#ov{position:absolute;inset:0;width:100%;height:100%}
+#capTop{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(#000b,#0000);display:flex;align-items:center;gap:10px}
+#capTop .t{flex:1;font-weight:600;text-shadow:0 1px 3px #000}
+#capMsg{position:absolute;left:14px;right:14px;top:calc(64px + env(safe-area-inset-top));text-align:center;font-weight:600;font-size:19px;text-shadow:0 1px 4px #000,0 0 12px #000;pointer-events:none}
+#capBottom{position:absolute;left:0;right:0;bottom:0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c);display:flex;gap:10px;align-items:center}
+#capBottom .btn{margin:0;padding:13px 10px;font-size:16px}
+#bar{position:absolute;left:14px;right:14px;bottom:calc(74px + env(safe-area-inset-bottom));height:8px;border-radius:4px;background:#ffffff33;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:#e0b252;transition:width .2s}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#rot{position:fixed;inset:0;background:#14202bf2;z-index:30;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;font-weight:600}
+#busy{position:fixed;inset:0;background:#14202be6;z-index:40;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:19px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));background:#0e1820;border:1px solid #4a5d70;border-radius:12px;padding:12px 14px;z-index:50;display:none;text-align:center}
+.xbtn{border:0;background:#0008;color:#fff;border-radius:999px;padding:9px 14px;font:600 15px inherit;font-family:inherit}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0e1820;padding:10px;border-radius:10px;-webkit-user-select:text;user-select:text}
+</style>
+</head>
+<body>
+
+<!-- 1 Start -->
+<section class="screen on" id="sStart">
+  <h1>Ferienliebe Raum-Scan</h1>
+  <p class="muted">Mit dieser Seite nimmst du einen Raum rundherum auf. Daraus wird ein 360°-Rundgang für die Website.</p>
+  <h2>Welche Wohnung?</h2>
+  <select id="aptSel"></select>
+  <input type="text" id="aptOther" placeholder="Name der Wohnung" style="display:none" maxlength="60">
+  <button class="btn" id="bStart">Weiter</button>
+  <div id="startErr"></div>
+  <div id="oldRooms"></div>
+  <p class="muted" style="margin-top:26px"><a href="#" id="bDiag" style="color:#aab6c2">Technik-Info</a> · Version 1.2</p>
+</section>
+
+<!-- 2 Wohnung -->
+<section class="screen" id="sApt">
+  <p><button class="btn small line" id="bBack1">‹ Andere Wohnung</button></p>
+  <h1 id="aptName"></h1>
+  <p class="muted">Nimm jeden Raum einzeln auf: Wohnzimmer, Schlafzimmer, Küche, Bad, Flur.</p>
+  <div id="roomList"></div>
+  <button class="btn" id="bNewRoom">+ Raum aufnehmen</button>
+  <button class="btn line" id="bPano">Fertiges 360°-Foto hinzufügen</button>
+  <input type="file" id="panoFile" accept="image/jpeg,image/png" style="display:none">
+  <div id="sendAll"></div>
+</section>
+
+<!-- 3 Raum -->
+<section class="screen" id="sRoom">
+  <p><button class="btn small line" id="bBack2">‹ Zurück</button></p>
+  <h1>Welcher Raum?</h1>
+  <div class="chips" id="roomChips"></div>
+  <input type="text" id="roomOther" placeholder="Name des Raums" style="display:none" maxlength="40">
+  <h2>So geht's</h2>
+  <div class="tip"><div class="ic">💡</div><div><b>Licht an, Vorhänge auf.</b> Der Raum soll aufgeräumt und hell sein.</div></div>
+  <div class="tip"><div class="ic">📍</div><div><b>Stell dich in die Mitte</b> des Raums. Türen offen lassen.</div></div>
+  <div class="tip"><div class="ic">📱</div><div><b>Handy hochkant</b>, nah vor der Brust. Beim Drehen bleibt das Handy <b>an derselben Stelle</b>: Du gehst um das Handy herum, nicht das Handy um dich.</div></div>
+  <div class="tip"><div class="ic">🔒</div><div><b>Nichts Privates im Bild.</b> Keine Personen, keine Zettel mit WLAN-Passwort oder Türcode, keine offenen Unterlagen. Die Bilder kommen später auf die Website.</div></div>
+  <div class="tip"><div class="ic">🎯</div><div><b>Ziele auf die Punkte.</b> Halte kurz still, das Foto wird von selbst gemacht. Es sind 29 Fotos, das dauert etwa 2 Minuten.</div></div>
+  <button class="btn" id="bScan">Kamera starten</button>
+  <div id="roomErr"></div>
+</section>
+
+<!-- 4 Kontrolle -->
+<section class="screen" id="sReview">
+  <h1 id="revTitle">Geschafft!</h1>
+  <p id="revInfo" class="muted"></p>
+  <div class="thumbs" id="revThumbs"></div>
+  <p class="muted">Sind die Fotos scharf und hell genug? Wenn nicht: Raum noch einmal aufnehmen.</p>
+  <button class="btn" id="bSaveRoom">Raum speichern</button>
+  <button class="btn line" id="bDoors">Türen markieren (freiwillig)</button>
+  <button class="btn warn" id="bRedo">Verwerfen und neu aufnehmen</button>
+</section>
+
+<!-- 5 Technik -->
+<section class="screen" id="sDiag">
+  <p><button class="btn small line" id="bBack3">‹ Zurück</button></p>
+  <h1>Technik-Info</h1>
+  <p class="muted">Wenn etwas nicht klappt: Tippe auf „Sensoren testen" und schicke ein Bildschirmfoto dieser Seite.</p>
+  <button class="btn sec" id="bDiagRun">Sensoren testen</button>
+  <pre id="diagOut"></pre>
+</section>
+
+<!-- Aufnahme -->
+<div id="cap">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="ov"></canvas>
+  <div id="capTop"><div class="t" id="capTitle"></div><button class="xbtn" id="bCam">Kamera wechseln</button></div>
+  <div id="capMsg"></div>
+  <div id="bar"><i></i></div>
+  <div id="capBottom">
+    <button class="btn sec" id="bCancel" style="flex:1">Abbrechen</button>
+    <button class="btn sec" id="bUndo" style="flex:1">Zurück</button>
+    <button class="btn" id="bDone" style="flex:1.2">Fertig</button>
+  </div>
+  <div id="flash"></div>
+</div>
+<div id="rot">Bitte das Handy hochkant halten.</div>
+<div id="busy"><div id="busyTxt">Einen Moment…</div></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ======================================================================
+   Ferienliebe Raum-Scan
+   Nimmt mit der Rückkamera Fotos in festen Blickrichtungen auf und speichert zu jedem Foto
+   die Lage des Handys. Daraus wird später am Computer ein 360°-Bild gerechnet.
+   Welt: x = Osten, y = Norden, z = oben. Gerät: x = rechts, y = oben am Bildschirm, z = zum Nutzer.
+   ====================================================================== */
+const VERSION = '1.2';
+const WOHNUNGEN = [{"slug":"amelie-chez-inez-studio-am-bodensee-2","name":"Amelie 01 · Wohlfühl-Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-apartment-am-bodensee","name":"Amelie 02 · Familien-Apartment","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-aparthotel-am-bodensee","name":"Amelie 03 · Aparthotel-Komfort","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-helles-studio-apartment","name":"Amelie 04 · Helles Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-grosses-apartment-am-bodensee-2","name":"Amelie 05 · Familien-Bestpreis","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-apartment-am-bodensee","name":"Amelie 06 · Gemütliches Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-grosses-apartment-am-bodensee","name":"Amelie 07 · Großes Familien-Apartment","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-am-bodensee","name":"Amelie 08 · Studio-Bestpreis","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-am-bodensee-3","name":"Amelie 09 · Komfort-Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-apartment-am-bodensee-3","name":"Amelie 10 · Familienliebling","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-studio-classic-am-bodensee","name":"Amelie 11 · Romantik-Studio","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-loft-am-bodensee","name":"Amelie 12 · Stilvolles Loft","gruppe":"Bodensee"},{"slug":"amelie-chez-inez-apartment-am-bodensee-2","name":"Amelie 13 · Gästeliebling","gruppe":"Bodensee"},{"slug":"gina-stay-apartment-im-zentrum-am-meer","name":"Apartment im Zentrum am Meer","gruppe":"Bremerhaven"},{"slug":"the-fiete-11-1-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 1. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-12-2-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 2. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-13-3-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 3. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-14-4-og","name":"THE FIETE · 3-Zimmer-Wohnung für 6 · 4. OG","gruppe":"Bremerhaven"},{"slug":"the-fiete-02-1-og-links","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 1. OG links","gruppe":"Bremerhaven"},{"slug":"the-fiete-03-1-og-rechts","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 1. OG rechts","gruppe":"Bremerhaven"},{"slug":"the-fiete-04-2-og-links","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 2. OG links","gruppe":"Bremerhaven"},{"slug":"the-fiete-05-2-og-rechts","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 2. OG rechts","gruppe":"Bremerhaven"},{"slug":"the-fiete-06-3-og-links","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 3. OG links","gruppe":"Bremerhaven"},{"slug":"the-fiete-07-3-og-rechts","name":"THE FIETE · 4-Zimmer-Wohnung für 8 · 3. OG rechts","gruppe":"Bremerhaven"},{"slug":"the-fiete-01-eg","name":"THE FIETE · Apartment im Erdgeschoss für 2","gruppe":"Bremerhaven"},{"slug":"the-fiete-08-dg-links","name":"THE FIETE · Dachgeschoss mit Balkon für 6","gruppe":"Bremerhaven"},{"slug":"the-fiete-09-dg-rechts","name":"THE FIETE · Dachgeschoss-Wohnung für 4","gruppe":"Bremerhaven"},{"slug":"the-fiete-10-loft","name":"THE FIETE · Loft für 6","gruppe":"Bremerhaven"},{"slug":"gina-stay-zentrale-wohnung-an-der-nordsee","name":"Zentrale Wohnung an der Nordsee","gruppe":"Bremerhaven"},{"slug":"gina-stay-zentrales-apartment-in-top-lage","name":"zentrales Apartment in Top-Lage","gruppe":"Bremerhaven"},{"slug":"gina-stay-gemuetliches-apartment-in-buesum","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gina-stay-gemuetliches-apartment-in-buesum-2","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gina-stay-gemuetliches-apartment-in-buesum-3","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gemuetliches-apartment-in-buesum","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gemuetliches-apartment-in-buesum-2","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gemuetliches-apartment-in-buesum-3","name":"Gemütliches Apartment in Büsum","gruppe":"Büsum"},{"slug":"gina-stay-neubau-wohnung-an-hamburg","name":"Neubau-Wohnung an Hamburg","gruppe":"Norderstedt"},{"slug":"3br-free-wifi-free-parking-balkon-near-hamburg","name":"Neubauwohnung mit Balkon bei Hamburg","gruppe":"Norderstedt"},{"slug":"charmante-wohnung-mit-kueche-und-queensize-betten","name":"Charmante Wohnung mit Küche und Queensize-Betten","gruppe":"Quedlinburg"},{"slug":"familienwohnung-mit-4-einzelbetten-und-terrasse","name":"Familienwohnung mit 4 Einzelbetten und Terrasse","gruppe":"Quedlinburg"},{"slug":"ferienwohnung-mit-queensize-betten-und-terrasse","name":"Ferienwohnung mit Queensize-Betten und Terrasse","gruppe":"Quedlinburg"},{"slug":"geraeumiges-apartment-mit-4-betten-in-quedlinburg","name":"Geräumiges Apartment mit 4 Betten in Quedlinburg","gruppe":"Quedlinburg"},{"slug":"stilvolle-ferienwohnung-mit-zwei-queensize-betten","name":"Stilvolle Ferienwohnung mit zwei Queensize-Betten","gruppe":"Quedlinburg"},{"slug":"zweizimmer-apartment-mit-4-betten-fuer-5-personen","name":"Zweizimmer-Apartment mit 4 Betten für 5 Personen","gruppe":"Quedlinburg"}];
+const RAEUME = ['Wohnzimmer', 'Schlafzimmer', 'Schlafzimmer 2', 'Schlafzimmer 3', 'Küche', 'Bad', 'Bad 2', 'Flur', 'Essbereich', 'Kinderzimmer', 'Balkon', 'Terrasse'];
+// Blickrichtungen: [Drehung in Grad ab Start, Neigung in Grad]. Dieselbe Liste benutzt das Zusammensetzen.
+const ZIELE = [];
+for (let y = 0; y < 360; y += 30) ZIELE.push([y, 0]);
+for (let y = 0; y < 360; y += 45) ZIELE.push([y, 42]);
+for (let y = 0; y < 360; y += 45) ZIELE.push([y, -42]);
+ZIELE.push([0, 90]);
+const RUNDEN = [
+  { von: 0, bis: 12, text: 'Handy gerade halten und einmal rundherum drehen' },
+  { von: 12, bis: 20, text: 'Jetzt das Handy schräg nach oben neigen und noch eine Runde drehen' },
+  { von: 20, bis: 28, text: 'Jetzt das Handy schräg nach unten neigen und noch eine Runde drehen' },
+  { von: 28, bis: 29, text: 'Zum Schluss: Handy flach halten, Kamera zur Decke' }
+];
+const FOV_LANG = 66;          // geschätzter Bildwinkel der langen Bildseite in Grad (wird später genau berechnet)
+const TREFFER_GRAD = 4;       // so genau muss gezielt werden
+const RUHE_GRAD = 1.3;        // so ruhig muss das Handy sein …
+const RUHE_MS = 450;          // … und so lange
+const MAX_LANG = 1600;        // lange Seite der gespeicherten Fotos
+const JPEG_Q = 0.86;
+const RAD = Math.PI / 180;
+
+const $ = id => document.getElementById(id);
+const slug = s => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); window.scrollTo(0, 0); }
+let toastT = 0;
+function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, ms || 3500); }
+function busy(msg) { $('busy').style.display = msg ? 'flex' : 'none'; if (msg) $('busyTxt').textContent = msg; }
+
+/* ---------------- Rechnen mit Drehungen ---------------- */
+// Lage aus den drei Winkeln des Browsers (W3C: R = Rz(alpha)·Rx(beta)·Ry(gamma)), zeilenweise, Gerät → Welt
+function rotAusWinkeln(a, b, g) {
+  a *= RAD; b *= RAD; g *= RAD;
+  const cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
+  return [cA * cG - sA * sB * sG, -cB * sA, cG * sA * sB + cA * sG,
+          cG * sA + cA * sB * sG, cA * cB, sA * sG - cA * cG * sB,
+          -cB * sG, sB, cB * cG];
+}
+const vorn = R => [-R[2], -R[5], -R[8]];     // Blickrichtung der Rückkamera in der Welt
+const oben = R => [R[1], R[4], R[7]];
+const rechts = R => [R[0], R[3], R[6]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const winkel = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) / RAD;
+const richtung = (yawGrad, pitchGrad) => { const y = yawGrad * RAD, p = pitchGrad * RAD; return [Math.cos(p) * Math.sin(y), Math.cos(p) * Math.cos(y), Math.sin(p)]; };
+const yawVon = v => Math.atan2(v[0], v[1]) / RAD;
+const pitchVon = v => Math.asin(Math.max(-1, Math.min(1, v[2]))) / RAD;
+
+/* ---------------- Speicher (im Handy, damit nichts verloren geht) ---------------- */
+const DB = { db: null, mem: { rooms: {}, blobs: {} }, ok: false };
+function dbOpen() {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open('ferienliebe-scan', 1);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('rooms', { keyPath: 'key' }); d.createObjectStore('blobs'); };
+      rq.onsuccess = () => { DB.db = rq.result; DB.ok = true; res(); };
+      rq.onerror = () => res(); rq.onblocked = () => res();
+    } catch (e) { res(); }
+  });
+}
+function dbTx(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const tx = DB.db.transaction(store, mode); const out = fn(tx.objectStore(store));
+    tx.oncomplete = () => res(out && out.result !== undefined ? out.result : undefined); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+const dbPutRoom = r => DB.ok ? dbTx('rooms', 'readwrite', s => s.put(r)) : Promise.resolve(DB.mem.rooms[r.key] = r);
+const dbDelRoom = k => DB.ok ? dbTx('rooms', 'readwrite', s => s.delete(k)) : Promise.resolve(delete DB.mem.rooms[k]);
+const dbRooms = () => DB.ok ? dbTx('rooms', 'readonly', s => s.getAll()) : Promise.resolve(Object.values(DB.mem.rooms));
+const dbPutBlob = (k, buf) => DB.ok ? dbTx('blobs', 'readwrite', s => s.put(buf, k)) : Promise.resolve(DB.mem.blobs[k] = buf);
+const dbGetBlob = k => DB.ok ? dbTx('blobs', 'readonly', s => s.get(k)) : Promise.resolve(DB.mem.blobs[k]);
+const dbDelBlob = k => DB.ok ? dbTx('blobs', 'readwrite', s => s.delete(k)) : Promise.resolve(delete DB.mem.blobs[k]);
+
+/* ---------------- ZIP schreiben (ohne Verdichten, Fotos sind schon klein) ---------------- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipBauen(dateien) { // [{name, data: Uint8Array}]
+  const enc = new TextEncoder(), teile = [], zentral = []; let pos = 0;
+  const d = new Date(), zeit = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), datum = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const f of dateien) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, zeit, true); h.setUint16(12, datum, true);
+    h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    teile.push(new Uint8Array(h.buffer), nm, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, zeit, true); c.setUint16(14, datum, true);
+    c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, nm.length, true); c.setUint32(42, pos, true);
+    zentral.push(new Uint8Array(c.buffer), nm); pos += 30 + nm.length + n;
+  }
+  let zn = 0; for (const z of zentral) zn += z.length;
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, dateien.length, true); e.setUint16(10, dateien.length, true); e.setUint32(12, zn, true); e.setUint32(16, pos, true);
+  return new Blob([...teile, ...zentral, new Uint8Array(e.buffer)], { type: 'application/zip' });
+}
+
+/* ---------------- Zustand ---------------- */
+const S = { apt: null, room: null, rooms: [], files: {} };
+// room: {key, apt:{slug,name}, id, name, kind, created, shots:[…], doors:[…], camera, device, startYaw, saved, sent}
+
+function aptFuellen() {
+  const sel = $('aptSel'); let h = '<option value="">Bitte wählen …</option>', grp = '';
+  for (const w of WOHNUNGEN) { if (w.gruppe !== grp) { if (grp) h += '</optgroup>'; grp = w.gruppe; h += '<optgroup label="' + esc(grp) + '">'; } h += '<option value="' + esc(w.slug) + '">' + esc(w.name) + '</option>'; }
+  if (grp) h += '</optgroup>'; h += '<option value="_andere">Andere Wohnung …</option>'; sel.innerHTML = h;
+  sel.onchange = () => { $('aptOther').style.display = sel.value === '_andere' ? 'block' : 'none'; };
+}
+async function alteRaeume() {
+  S.rooms = (await dbRooms()).filter(r => r.saved); const apts = {};
+  for (const r of S.rooms) (apts[r.apt.slug] = apts[r.apt.slug] || { name: r.apt.name, n: 0 }).n++;
+  const keys = Object.keys(apts); if (!keys.length) { $('oldRooms').innerHTML = ''; return; }
+  $('oldRooms').innerHTML = '<h2>Schon aufgenommen</h2>' + keys.map(k => '<div class="card row" data-apt="' + esc(k) + '"><div class="grow"><h3>' + esc(apts[k].name) + '</h3><span class="muted">' + apts[k].n + (apts[k].n === 1 ? ' Raum' : ' Räume') + '</span></div><span class="badge">öffnen ›</span></div>').join('');
+  $('oldRooms').querySelectorAll('[data-apt]').forEach(el => el.onclick = () => { S.apt = { slug: el.dataset.apt, name: apts[el.dataset.apt].name }; aptZeigen(); });
+}
+function geraet() { return { ua: navigator.userAgent, sprache: navigator.language, dpr: window.devicePixelRatio || 1, schirm: [screen.width, screen.height], fenster: [innerWidth, innerHeight] }; }
+
+/* ---------------- Wohnungs-Seite ---------------- */
+async function aptZeigen() {
+  show('sApt'); $('aptName').textContent = S.apt.name;
+  S.rooms = (await dbRooms()).filter(r => r.saved);
+  const mine = S.rooms.filter(r => r.apt.slug === S.apt.slug).sort((a, b) => a.created < b.created ? -1 : 1);
+  $('roomList').innerHTML = mine.length ? mine.map(r => '<div class="card"><div class="row"><div class="grow"><h3>' + esc(r.name) + '</h3><span class="muted">' + (r.kind === 'pano360' ? '360°-Foto' : r.shots.length + ' Fotos') + '</span> ' + (r.sent ? '<span class="badge ok">gesendet</span>' : '<span class="badge">noch nicht gesendet</span>') + '</div></div>' +
+    '<button class="btn small" data-send="' + esc(r.key) + '">Senden</button><button class="btn small sec" data-dl="' + esc(r.key) + '">Aufs Handy speichern</button><button class="btn small line" data-del="' + esc(r.key) + '">Löschen</button></div>').join('') : '<p class="muted">Noch kein Raum aufgenommen.</p>';
+  $('roomList').querySelectorAll('[data-send]').forEach(b => b.onclick = () => senden([b.dataset.send], true));
+  $('roomList').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => senden([b.dataset.dl], false));
+  $('roomList').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Diesen Raum wirklich löschen?')) return; await raumLoeschen(b.dataset.del); aptZeigen(); });
+  $('sendAll').innerHTML = mine.length > 1 ? '<button class="btn" id="bSendAll">Alle ' + mine.length + ' Räume senden</button>' : '';
+  if (mine.length > 1) $('bSendAll').onclick = () => senden(mine.map(r => r.key), true);
+  for (const r of mine) dateiVorbereiten(r.key); // im Hintergrund, damit „Senden" sofort geht
+}
+async function raumLoeschen(key) {
+  const r = (await dbRooms()).find(x => x.key === key); if (!r) return;
+  for (const s of r.shots || []) await dbDelBlob(key + '/' + s.file);
+  if (r.pano) await dbDelBlob(key + '/' + r.pano.file);
+  await dbDelRoom(key); delete S.files[key];
+}
+function dateiName(r) { const d = new Date(r.created), z = n => String(n).padStart(2, '0'); return 'scan_' + r.apt.slug + '_' + r.id + '_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.zip'; }
+function scanJson(r) {
+  const f = r.shots.length ? Math.max(r.shots[0].w, r.shots[0].h) / 2 / Math.tan(FOV_LANG * RAD / 2) : null;
+  return { format: 'ferienliebe-scan', version: 1, app: 'scan-app ' + VERSION, kind: r.kind, apartment: r.apt, room: { id: r.id, name: r.name }, created: r.created,
+    device: r.device, camera: r.camera, fov: { longDeg: FOV_LANG, f: f && Math.round(f * 100) / 100 }, startYaw: r.startYaw, shots: r.shots, doors: r.doors || [], pano: r.pano || undefined, note: r.note || undefined };
+}
+async function dateiVorbereiten(key) {
+  if (S.files[key]) return S.files[key];
+  const r = (await dbRooms()).find(x => x.key === key); if (!r) return null;
+  const teile = [{ name: 'scan.json', data: new TextEncoder().encode(JSON.stringify(scanJson(r), null, 1)) }];
+  for (const s of r.shots) { const b = await dbGetBlob(key + '/' + s.file); if (!b) throw new Error('Foto fehlt: ' + s.file); teile.push({ name: s.file, data: new Uint8Array(b) }); }
+  if (r.pano) { const b = await dbGetBlob(key + '/' + r.pano.file); if (!b) throw new Error('360°-Foto fehlt'); teile.push({ name: r.pano.file, data: new Uint8Array(b) }); }
+  const blob = zipBauen(teile), name = dateiName(r);
+  let file; try { file = new File([blob], name, { type: 'application/zip' }); } catch (e) { file = blob; }
+  return S.files[key] = { name, blob, file, mb: Math.round(blob.size / 104857.6) / 10 };
+}
+async function senden(keys, teilen) {
+  try {
+    const fehlt = keys.filter(k => !S.files[k]);
+    if (fehlt.length) { // Datei war noch nicht fertig: erst bauen, dann noch einmal tippen (Teilen braucht einen direkten Fingertipp)
+      busy('Datei wird vorbereitet …'); for (const k of fehlt) await dateiVorbereiten(k); busy();
+      if (teilen) { toast('Fertig. Bitte noch einmal auf „Senden" tippen.'); return; }
+    }
+    const fs = keys.map(k => S.files[k]);
+    if (teilen && navigator.canShare && fs.every(f => f.file instanceof File) && navigator.canShare({ files: fs.map(f => f.file) })) {
+      try { await navigator.share({ files: fs.map(f => f.file), title: 'Raum-Scan ' + S.apt.name }); await gesendet(keys); }
+      catch (e) { if (e && e.name === 'AbortError') return; herunterladen(fs); await gesendet(keys); }
+    } else { herunterladen(fs); await gesendet(keys); if (teilen) toast('Die Datei liegt jetzt bei den Downloads. Bitte von dort verschicken.', 6000); }
+  } catch (e) { busy(); alert('Das hat nicht geklappt: ' + (e && e.message || e)); }
+}
+function herunterladen(fs) { fs.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }, i * 900)); }
+async function gesendet(keys) { for (const r of await dbRooms()) if (keys.includes(r.key)) { r.sent = true; await dbPutRoom(r); } if (S.apt) aptZeigen(); }
+
+/* ---------------- Raum wählen ---------------- */
+let raumWahl = '';
+function raumSeite() {
+  show('sRoom'); raumWahl = ''; $('roomOther').style.display = 'none'; $('roomOther').value = ''; $('roomErr').innerHTML = '';
+  const belegt = S.rooms.filter(r => r.apt.slug === S.apt.slug).map(r => r.name);
+  $('roomChips').innerHTML = RAEUME.map(n => '<button class="chip" data-n="' + esc(n) + '">' + esc(n) + (belegt.includes(n) ? ' ✓' : '') + '</button>').join('') + '<button class="chip" data-n="_">Anderer Raum …</button>';
+  $('roomChips').querySelectorAll('.chip').forEach(c => c.onclick = () => { raumWahl = c.dataset.n; $('roomChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); $('roomOther').style.display = raumWahl === '_' ? 'block' : 'none'; });
+}
+function raumName() { return raumWahl === '_' ? $('roomOther').value.trim() : raumWahl; }
+function neuerRaum(name, kind) {
+  const created = new Date().toISOString(); let id = slug(name); const ids = S.rooms.filter(r => r.apt.slug === S.apt.slug).map(r => r.id); let n = 2, basis = id; while (ids.includes(id)) id = basis + '-' + n++;
+  return { key: S.apt.slug + '/' + id + '/' + Date.now(), apt: S.apt, id, name, kind, created, shots: [], doors: [], camera: null, device: geraet(), startYaw: null, saved: false, sent: false };
+}
+
+/* ---------------- Kamera und Sensoren ---------------- */
+const K = { stream: null, track: null, geraete: [], idx: -1, R: null, t: 0, roh: null, verlauf: [], n: 0, t0: 0, lauscht: false };
+async function sensorErlaubnis() {
+  // WICHTIG fürs iPhone: Safari zeigt die Frage nur, wenn requestPermission() SOFORT im Fingertipp aufgerufen wird.
+  // Diese Funktion deshalb immer als Erstes im Tipp aufrufen, vor jedem "await" (Speichern, Kamera …).
+  const D = window.DeviceOrientationEvent;
+  if (!D) throw new Error('Dieses Gerät hat keine Lagesensoren.');
+  if (K.lauscht && K.n > 0) return;  // Sensoren liefern schon: nichts mehr zu fragen
+  let antwort = 'granted';
+  if (typeof D.requestPermission === 'function') { try { antwort = await D.requestPermission(); } catch (e) { antwort = 'fehler'; } }
+  if (!K.lauscht) { window.addEventListener('deviceorientation', lage, true); K.lauscht = true; }
+  if (antwort !== 'granted') { // manche Browser antworten „nein" und liefern trotzdem Daten: kurz nachsehen
+    const n0 = K.n; await new Promise(r => setTimeout(r, 900));
+    if (K.n === n0) throw new Error(antwort === 'denied' ? 'Der Zugriff auf „Bewegung und Ausrichtung" wurde abgelehnt. Ohne ihn geht es nicht. So geht es wieder: Safari ganz schließen (in der App-Übersicht nach oben wischen), die Seite neu öffnen und bei der Frage auf „Erlauben" tippen.' : 'Das Handy hat nicht nach „Bewegung und Ausrichtung" gefragt oder liefert keine Lagedaten. Bitte noch einmal auf den Knopf tippen. Wenn es dann nicht geht: Seite neu laden, auf der Startseite „Technik-Info" öffnen und ein Bildschirmfoto schicken.');
+  }
+}
+function lage(e) {
+  if (e.alpha == null || e.beta == null || e.gamma == null) return;
+  const now = performance.now(); K.R = rotAusWinkeln(e.alpha, e.beta, e.gamma); K.roh = [e.alpha, e.beta, e.gamma]; K.t = now; K.n++; if (!K.t0) K.t0 = now;
+  K.verlauf.push([now, vorn(K.R), oben(K.R)]); while (K.verlauf.length && now - K.verlauf[0][0] > 700) K.verlauf.shift();
+}
+function ruhig() { // hat sich das Handy in der letzten knappen halben Sekunde kaum bewegt?
+  const now = performance.now(), v = K.verlauf; if (!v.length || now - K.t > 250 || now - v[0][0] < RUHE_MS) return false;
+  const f = vorn(K.R), u = oben(K.R);
+  for (const [t, f2, u2] of v) if (now - t <= RUHE_MS && (winkel(f, f2) > RUHE_GRAD || winkel(u, u2) > RUHE_GRAD * 1.5)) return false;
+  return true;
+}
+async function kameraStart(deviceId) {
+  kameraStop();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser kann nicht auf die Kamera zugreifen. Bitte die Seite in Safari (iPhone) oder Chrome (Android) öffnen.');
+  const video = { width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4 / 3 } };
+  if (deviceId) video.deviceId = { exact: deviceId }; else video.facingMode = { ideal: 'environment' };
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video, audio: false }); }
+  catch (e) { if (e && (e.name === 'OverconstrainedError' || e.name === 'NotReadableError')) st = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' }, audio: false }); else throw e; }
+  K.stream = st; K.track = st.getVideoTracks()[0]; const v = $('video'); v.srcObject = st;
+  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('Die Kamera liefert kein Bild.')), 8000); v.onloadedmetadata = () => { clearTimeout(to); res(); }; if (v.readyState >= 1 && v.videoWidth) { clearTimeout(to); res(); } });
+  try { await v.play(); } catch (e) {}
+  try { const all = await navigator.mediaDevices.enumerateDevices(); K.geraete = all.filter(d => d.kind === 'videoinput'); const id = K.track.getSettings().deviceId; K.idx = K.geraete.findIndex(d => d.deviceId === id); } catch (e) { K.geraete = []; }
+  $('bCam').style.display = K.geraete.length > 1 ? '' : 'none';
+  K.track.onended = () => { if ($('cap').classList.contains('on')) kameraStart(deviceId).catch(() => {}); };
+}
+function kameraStop() { if (K.stream) { K.stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); K.stream = null; K.track = null; } }
+function kameraInfo() { let s = {}; try { s = K.track.getSettings(); } catch (e) {} const v = $('video'); return { width: v.videoWidth, height: v.videoHeight, label: K.track && K.track.label || '', einstellung: { width: s.width, height: s.height, aspectRatio: s.aspectRatio, frameRate: s.frameRate, facingMode: s.facingMode, zoom: s.zoom } }; }
+let wake = null;
+async function wachBleiben(an) { try { if (an && navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); else if (wake) { await wake.release(); wake = null; } } catch (e) {} }
+
+/* ---------------- Aufnahme ---------------- */
+const A = { an: false, modus: 'scan', fertig: [], beschaeftigt: false, start: null, raf: 0, thumbs: [], ruheSeit: 0, hinweisBis: 0, hinweis: '', letzteRunde: -1 };
+function hochkant() { const o = screen.orientation; if (o && typeof o.angle === 'number') return o.angle === 0; if (typeof window.orientation === 'number') return window.orientation === 0; return innerHeight >= innerWidth; }
+async function aufnahmeStart(modus, erlaubnis) {  // erlaubnis: schon im Fingertipp gestartete Anfrage (siehe sensorErlaubnis)
+  A.modus = modus || 'scan'; $('roomErr').innerHTML = '';
+  try { await (erlaubnis || sensorErlaubnis()); } catch (e) { $('roomErr').innerHTML = '<div class="err">' + esc(e.message || e) + '</div>'; return; }
+  busy('Kamera wird gestartet …');
+  try { await kameraStart(); } catch (e) {
+    busy(); const m = e && e.name === 'NotAllowedError' ? 'Bitte den Zugriff auf die Kamera erlauben. Danach die Seite neu laden.' : e && e.name === 'NotFoundError' ? 'Es wurde keine Kamera gefunden.' : (e && e.message || String(e));
+    $('roomErr').innerHTML = '<div class="err">' + esc(m) + '</div>'; return;
+  }
+  busy(); try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) {} try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait'); } catch (e) {}
+  wachBleiben(true); $('cap').classList.add('on'); A.an = true; A.beschaeftigt = false; A.ruheSeit = 0; A.letzteRunde = -1;
+  if (A.modus === 'scan') { S.room.camera = kameraInfo(); A.fertig = S.room.shots.map(s => s.ziel); A.start = S.room.startYaw; A.thumbs = A.thumbs || []; }
+  $('capTitle').textContent = A.modus === 'scan' ? S.room.name : 'Türen markieren'; $('bUndo').textContent = 'Zurück'; $('bDone').textContent = A.modus === 'scan' ? 'Fertig' : 'Tür markieren';
+  setTimeout(() => { if (A.an && !K.R) $('capMsg').textContent = 'Der Lagesensor liefert keine Daten. Bitte die Seite neu laden und den Zugriff erlauben.'; }, 3500);
+  cancelAnimationFrame(A.raf); A.raf = requestAnimationFrame(schleife);
+}
+function aufnahmeStop() { A.an = false; cancelAnimationFrame(A.raf); $('cap').classList.remove('on'); $('rot').style.display = 'none'; kameraStop(); wachBleiben(false); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+function runde() { for (let i = 0; i < RUNDEN.length; i++) for (let k = RUNDEN[i].von; k < RUNDEN[i].bis; k++) if (!A.fertig.includes(k)) return i; return -1; }
+function zielRichtung(k) { return ZIELE[k][1] >= 89 ? [0, 0, 1] : richtung(A.start + ZIELE[k][0], ZIELE[k][1]); }
+
+function schleife() {
+  if (!A.an) return; A.raf = requestAnimationFrame(schleife);
+  const cv = $('ov'), dpr = Math.min(3, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const quer = !hochkant(); $('rot').style.display = quer ? 'flex' : 'none';
+  const v = $('video'); if (!K.R || !v.videoWidth || quer) return;
+  const cx = W / 2, cy = H / 2, massstab = Math.max(W / v.videoWidth, H / v.videoHeight), fpx = Math.max(v.videoWidth, v.videoHeight) / 2 / Math.tan(FOV_LANG * RAD / 2) * massstab;
+  const R = K.R, f = vorn(R), u = oben(R), r = rechts(R), jetzt = performance.now();
+  const aufSchirm = t => { const dz = dot(t, f); /* Anteil nach vorn */ if (dz < 0.15) return null; return [cx + fpx * dot(t, r) / dz, cy - fpx * dot(t, u) / dz]; };
+  // Zielkreis in der Mitte
+  const kreis = (x, y, rad, farbe, breite) => { g.beginPath(); g.arc(x, y, rad, 0, 6.2832); g.lineWidth = breite; g.strokeStyle = farbe; g.stroke(); };
+  kreis(cx, cy, 34, '#ffffffcc', 3);
+
+  if (A.modus === 'doors') { $('capMsg').textContent = 'Ziele auf eine Tür und tippe auf „Tür markieren"'; $('bar').style.display = 'none';
+    for (const d of S.room.doors) { const p = aufSchirm(d.dir); if (p) { g.fillStyle = '#e0b252'; g.beginPath(); g.arc(p[0], p[1], 14, 0, 6.2832); g.fill(); g.fillStyle = '#fff'; g.font = '600 15px sans-serif'; g.textAlign = 'center'; g.fillText(d.toName || 'Tür', p[0], p[1] - 22); } }
+    return; }
+
+  if (A.start == null) { // erster Blick legt den Startpunkt fest
+    if (Math.abs(pitchVon(f)) > 20) { $('capMsg').textContent = 'Handy hochkant und gerade halten'; return; }
+    A.start = yawVon(f); S.room.startYaw = Math.round(A.start * 100) / 100;
+  }
+  $('bar').style.display = ''; $('bar').firstElementChild.style.width = (A.fertig.length / ZIELE.length * 100) + '%'; $('capTitle').textContent = S.room.name + ' · ' + A.fertig.length + ' von ' + ZIELE.length;
+  const ri = runde();
+  if (ri < 0) { $('capMsg').textContent = 'Alle Fotos sind gemacht. Tippe auf „Fertig".'; return; }
+  if (ri !== A.letzteRunde) { A.letzteRunde = ri; A.hinweis = RUNDEN[ri].text; A.hinweisBis = jetzt + (ri ? 4500 : 3000); if (ri && navigator.vibrate) navigator.vibrate([60, 60, 60]); }
+  // schon fertige Punkte klein und grün
+  for (const k of A.fertig) { const p = aufSchirm(zielRichtung(k)); if (p) { g.fillStyle = '#4fd08a'; g.beginPath(); g.arc(p[0], p[1], 7, 0, 6.2832); g.fill(); } }
+  // offene Punkte dieser Runde, der nächste ist hervorgehoben
+  let best = -1, bw = 999;
+  for (let k = RUNDEN[ri].von; k < RUNDEN[ri].bis; k++) if (!A.fertig.includes(k)) { const w = winkel(f, zielRichtung(k)); if (w < bw) { bw = w; best = k; } }
+  for (let k = RUNDEN[ri].von; k < RUNDEN[ri].bis; k++) if (!A.fertig.includes(k)) {
+    const p = aufSchirm(zielRichtung(k)); if (!p) continue;
+    g.fillStyle = k === best ? '#e0b252' : '#e0b25266'; g.beginPath(); g.arc(p[0], p[1], k === best ? 24 : 14, 0, 6.2832); g.fill();
+    if (k === best) kreis(p[0], p[1], 24, '#fff', 2);
+  }
+  const zt = zielRichtung(best), pz = aufSchirm(zt), sichtbar = pz && pz[0] > 20 && pz[0] < W - 20 && pz[1] > 90 && pz[1] < H - 110;
+  if (!sichtbar) { // Pfeil am Rand in Richtung des nächsten Punkts
+    let dx = dot(zt, r), dy = -dot(zt, u); const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+    const ax = cx + dx * Math.min(W, H) * 0.36, ay = cy + dy * Math.min(W, H) * 0.36, wk = Math.atan2(dy, dx);
+    g.save(); g.translate(ax, ay); g.rotate(wk); g.fillStyle = '#e0b252'; g.beginPath(); g.moveTo(26, 0); g.lineTo(-12, -18); g.lineTo(-4, 0); g.lineTo(-12, 18); g.closePath(); g.fill(); g.restore();
+  }
+  // Hinweistext
+  const schief = Math.abs(Math.asin(Math.max(-1, Math.min(1, r[2]))) / RAD), zp = ZIELE[best][1], istP = pitchVon(f); let msg;
+  if (jetzt < A.hinweisBis) msg = A.hinweis;
+  else if (zp < 89 && schief > 10 && Math.abs(istP) < 70) msg = 'Handy gerade halten (nicht kippen)';
+  else if (zp >= 89) msg = bw > 25 ? 'Handy flach halten, Kamera zur Decke' : 'Gut so. Kurz still halten';
+  else if (istP < zp - 12) msg = 'Handy weiter nach oben neigen';
+  else if (istP > zp + 12) msg = 'Handy weiter nach unten neigen';
+  else if (bw > TREFFER_GRAD) msg = 'Kreis auf den Punkt bringen';
+  else msg = 'Gut so. Kurz still halten';
+  $('capMsg').textContent = msg;
+  // Auslösen: genau genug gezielt, nicht gekippt, ruhig
+  const trifft = bw <= (zp >= 89 ? 8 : TREFFER_GRAD) && (zp >= 89 || schief <= 12);
+  if (trifft && ruhig()) { if (!A.ruheSeit) A.ruheSeit = jetzt; } else A.ruheSeit = 0;
+  if (trifft) { const teil = A.ruheSeit ? Math.min(1, (jetzt - A.ruheSeit) / 250) : 0.15; g.beginPath(); g.arc(cx, cy, 34, -1.5708, -1.5708 + 6.2832 * teil); g.lineWidth = 6; g.strokeStyle = '#4fd08a'; g.stroke(); }
+  if (trifft && A.ruheSeit && jetzt - A.ruheSeit >= 250 && !A.beschaeftigt) foto(best);
+}
+
+async function foto(k) {
+  A.beschaeftigt = true;
+  try {
+    const v = $('video'), R = K.R.slice(), roh = K.roh.slice(); let w = v.videoWidth, h = v.videoHeight; const sc = Math.min(1, MAX_LANG / Math.max(w, h)); w = Math.round(w * sc); h = Math.round(h * sc);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h);
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', JPEG_Q)); if (!blob) throw new Error('Foto konnte nicht gespeichert werden.');
+    const buf = await blob.arrayBuffer(), nr = S.room.shots.length ? Math.max(...S.room.shots.map(s => s.nr)) + 1 : 0, file = 'img/' + String(nr).padStart(3, '0') + '.jpg';
+    await dbPutBlob(S.room.key + '/' + file, buf);
+    S.room.shots.push({ file, nr, w, h, R: R.map(x => Math.round(x * 1e6) / 1e6), euler: roh.map(x => Math.round(x * 100) / 100), target: ZIELE[k], ziel: k, auto: true, t: Date.now() - Date.parse(S.room.created), kb: Math.round(buf.byteLength / 1024) });
+    await dbPutRoom(S.room);
+    const t = document.createElement('canvas'); t.width = 150; t.height = Math.round(150 * h / w); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); A.thumbs.push({ k, url: t.toDataURL('image/jpeg', 0.6) });
+    A.fertig.push(k); const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = 0.7; requestAnimationFrame(() => { fl.style.transition = 'opacity .3s'; fl.style.opacity = 0; }); if (navigator.vibrate) navigator.vibrate(40);
+  } catch (e) { toast('Fehler beim Speichern: ' + (e && e.message || e), 5000); }
+  A.ruheSeit = 0; setTimeout(() => { A.beschaeftigt = false; }, 350);
+}
+async function rueckgaengig() {
+  if (A.modus === 'doors') { if (S.room.doors.length) { S.room.doors.pop(); await dbPutRoom(S.room); toast('Letzte Tür entfernt'); } return; }
+  const s = S.room.shots.pop(); if (!s) return; await dbDelBlob(S.room.key + '/' + s.file); await dbPutRoom(S.room); A.fertig = A.fertig.filter(k => k !== s.ziel); A.thumbs = A.thumbs.filter(t => t.k !== s.ziel); A.letzteRunde = -1; toast('Letztes Foto gelöscht');
+}
+async function fertigTaste() {
+  if (A.modus === 'doors') { tuerMarkieren(); return; }
+  const n = S.room.shots.length;
+  if (n < 12) { toast('Bitte mindestens die erste Runde (12 Fotos) aufnehmen.'); return; }
+  if (n < ZIELE.length && !confirm('Es fehlen noch ' + (ZIELE.length - n) + ' Fotos. Ohne sie bleiben Lücken im Bild. Trotzdem beenden?')) return;
+  aufnahmeStop(); kontrolle();
+}
+function tuerMarkieren() {
+  if (!K.R) return; const f = vorn(K.R), andere = RAEUME.concat(S.rooms.filter(r => r.apt.slug === S.apt.slug).map(r => r.name)).filter((x, i, a) => a.indexOf(x) === i && x !== S.room.name);
+  const wahl = prompt('Wohin führt diese Tür?\n' + andere.map((n, i) => (i + 1) + ' = ' + n).join('\n') + '\n\nZahl oder Name eingeben:'); if (!wahl) return;
+  const nm = /^\d+$/.test(wahl.trim()) && andere[+wahl - 1] ? andere[+wahl - 1] : wahl.trim();
+  S.room.doors.push({ dir: f.map(x => Math.round(x * 1e5) / 1e5), yaw: Math.round(yawVon(f) * 10) / 10, pitch: Math.round(pitchVon(f) * 10) / 10, t: Date.now() - Date.parse(S.room.created), to: slug(nm), toName: nm });
+  dbPutRoom(S.room); toast('Tür zu „' + nm + '" markiert');
+}
+function kontrolle() {
+  show('sReview'); const n = S.room.shots.length, kb = S.room.shots.reduce((a, s) => a + (s.kb || 0), 0);
+  $('revTitle').textContent = n >= ZIELE.length ? 'Geschafft!' : 'Aufnahme beendet';
+  $('revInfo').textContent = S.room.name + ': ' + n + ' von ' + ZIELE.length + ' Fotos, etwa ' + Math.round(kb / 102.4) / 10 + ' MB.' + (S.room.doors.length ? ' ' + S.room.doors.length + (S.room.doors.length === 1 ? ' Tür' : ' Türen') + ' markiert.' : '');
+  $('revThumbs').innerHTML = A.thumbs.slice().sort((a, b) => a.k - b.k).map(t => '<img alt="" src="' + t.url + '">').join('');
+}
+
+/* ---------------- Fertiges 360°-Foto ---------------- */
+async function panoDatei(file) {
+  if (!file) return; busy('Foto wird geprüft …');
+  try {
+    const url = URL.createObjectURL(file), img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Die Datei ist kein Bild.')); img.src = url; });
+    const w = img.naturalWidth, h = img.naturalHeight; URL.revokeObjectURL(url);
+    if (Math.abs(w / h - 2) > 0.03) throw new Error('Das ist kein 360°-Foto. Ein 360°-Foto ist genau doppelt so breit wie hoch (dieses Bild: ' + w + ' × ' + h + ').');
+    busy(); const nm = prompt('Welcher Raum ist das? (z. B. Wohnzimmer)'); if (!nm || !nm.trim()) return; busy('Foto wird gespeichert …');
+    const r = neuerRaum(nm.trim(), 'pano360'), ext = /png$/i.test(file.type) ? 'png' : 'jpg'; r.pano = { file: 'pano.' + ext, w, h }; r.saved = true;
+    await dbPutBlob(r.key + '/' + r.pano.file, await file.arrayBuffer()); await dbPutRoom(r); busy(); aptZeigen();
+  } catch (e) { busy(); alert(e.message || e); }
+  $('panoFile').value = '';
+}
+
+/* ---------------- Technik-Info ---------------- */
+async function diagnose() {
+  const out = [], add = (k, v) => out.push(k + ': ' + v); add('Version', VERSION); add('Browser', navigator.userAgent); add('Sichere Seite (https)', window.isSecureContext); add('Speicher im Handy', DB.ok ? 'ja' : 'nein (nur bis zum Schließen der Seite)');
+  add('Kamera-Zugriff möglich', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)); add('Lagesensor vorhanden', !!window.DeviceOrientationEvent); add('Teilen von Dateien', !!navigator.canShare);
+  $('diagOut').textContent = out.join('\n') + '\n\nSensor-Test läuft 3 Sekunden … bitte das Handy langsam bewegen.';
+  try { await sensorErlaubnis(); } catch (e) { $('diagOut').textContent = out.join('\n') + '\n\nSensor: ' + (e.message || e); return; }
+  const n0 = K.n, t0 = performance.now(); await new Promise(r => setTimeout(r, 3000));
+  add('Sensor-Meldungen pro Sekunde', Math.round((K.n - n0) / ((performance.now() - t0) / 1000))); add('Winkel jetzt (alpha, beta, gamma)', K.roh ? K.roh.map(x => x.toFixed(1)).join(' / ') : 'keine Daten');
+  if (K.R) { const f = vorn(K.R); add('Blickrichtung (Drehung / Neigung)', yawVon(f).toFixed(1) + '° / ' + pitchVon(f).toFixed(1) + '°'); }
+  try { await kameraStart(); const k = kameraInfo(); add('Kamera', k.width + ' × ' + k.height + ' · ' + k.label + ' · ' + JSON.stringify(k.einstellung)); add('Kameras', K.geraete.length); kameraStop(); } catch (e) { add('Kamera', 'Fehler: ' + (e.name || '') + ' ' + (e.message || e)); }
+  $('diagOut').textContent = out.join('\n');
+}
+
+/* ---------------- Tasten ---------------- */
+$('bStart').onclick = () => {
+  const v = $('aptSel').value; $('startErr').innerHTML = '';
+  if (!v) { $('startErr').innerHTML = '<div class="err">Bitte zuerst die Wohnung wählen.</div>'; return; }
+  if (v === '_andere') { const n = $('aptOther').value.trim(); if (!n) { $('startErr').innerHTML = '<div class="err">Bitte den Namen der Wohnung eintragen.</div>'; return; } S.apt = { slug: slug(n), name: n }; }
+  else { const w = WOHNUNGEN.find(x => x.slug === v); S.apt = { slug: w.slug, name: w.name }; }
+  try { localStorage.setItem('fl-scan-apt', v); } catch (e) {}
+  aptZeigen();
+};
+$('bBack1').onclick = () => { show('sStart'); alteRaeume(); };
+$('bBack2').onclick = () => aptZeigen();
+$('bBack3').onclick = () => { kameraStop(); show('sStart'); };
+$('bDiag').onclick = e => { e.preventDefault(); show('sDiag'); $('diagOut').textContent = ''; };
+$('bDiagRun').onclick = diagnose;
+$('bNewRoom').onclick = raumSeite;
+$('bPano').onclick = () => $('panoFile').click();
+$('panoFile').onchange = e => panoDatei(e.target.files[0]);
+$('bScan').onclick = async () => {
+  const n = raumName(); if (!n) { $('roomErr').innerHTML = '<div class="err">Bitte zuerst den Raum wählen.</div>'; return; }
+  const erl = sensorErlaubnis(); erl.then(null, () => {});  // als Allererstes im Tipp (iPhone), erst danach speichern
+  S.room = neuerRaum(n, 'scan'); A.thumbs = []; await dbPutRoom(S.room); aufnahmeStart('scan', erl);
+};
+$('bCancel').onclick = async () => {
+  if (A.modus === 'doors') { aufnahmeStop(); kontrolle(); return; }
+  if (S.room.shots.length && !confirm('Aufnahme abbrechen? Die Fotos dieses Raums werden gelöscht.')) return;
+  aufnahmeStop(); await raumLoeschen(S.room.key); S.room = null; aptZeigen();
+};
+$('bUndo').onclick = rueckgaengig;
+$('bDone').onclick = fertigTaste;
+$('bCam').onclick = async () => { if (K.geraete.length < 2) return; K.idx = (K.idx + 1) % K.geraete.length; try { await kameraStart(K.geraete[K.idx].deviceId); if (A.modus === 'scan') S.room.camera = kameraInfo(); toast('Kamera: ' + (K.track.label || (K.idx + 1))); } catch (e) { toast('Diese Kamera geht nicht.'); } };
+$('bSaveRoom').onclick = async () => { S.room.saved = true; await dbPutRoom(S.room); busy('Datei wird vorbereitet …'); try { await dateiVorbereiten(S.room.key); } catch (e) {} busy(); S.room = null; aptZeigen(); toast('Raum gespeichert. Jetzt senden oder den nächsten Raum aufnehmen.', 5000); };
+$('bDoors').onclick = () => { const erl = sensorErlaubnis(); erl.then(null, () => {}); aufnahmeStart('doors', erl); };
+$('bRedo').onclick = async () => { if (!confirm('Alle Fotos dieses Raums löschen?')) return; const erl = sensorErlaubnis(); erl.then(null, () => {}); const n = S.room.name; await raumLoeschen(S.room.key); S.room = neuerRaum(n, 'scan'); A.thumbs = []; await dbPutRoom(S.room); aufnahmeStart('scan', erl); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && A.an && (!K.track || K.track.readyState !== 'live')) kameraStart().catch(() => {}); if (!document.hidden && A.an) wachBleiben(true); });
+window.addEventListener('beforeunload', e => { if (A.an && S.room && S.room.shots.length) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------------- Start ---------------- */
+(async function () {
+  aptFuellen(); await dbOpen();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  // Unterbrochene Aufnahmen (Seite neu geladen, Tab abgestürzt): ab der ersten vollen Runde behalten, sonst aufräumen
+  let gerettet = 0;
+  for (const r of await dbRooms()) if (!r.saved) { if (r.kind === 'scan' && r.shots && r.shots.length >= 12) { r.saved = true; await dbPutRoom(r); gerettet++; } else await raumLoeschen(r.key); }
+  if (gerettet) setTimeout(() => toast('Eine unterbrochene Aufnahme wurde gerettet. Du findest sie unter „Schon aufgenommen".', 7000), 600);
+  try { const v = localStorage.getItem('fl-scan-apt'); if (v && [...$('aptSel').options].some(o => o.value === v) && v !== '_andere') $('aptSel').value = v; } catch (e) {}
+  if (!window.isSecureContext) $('startErr').innerHTML = '<div class="err">Diese Seite muss über https geöffnet werden, sonst gehen Kamera und Sensoren nicht.</div>';
+  alteRaeume();
+})();
+window.__scan = { S, A, K, ZIELE, zipBauen, crc32, rotAusWinkeln, vorn, scanJson, dateiVorbereiten };
+</script>
+</body>
+</html>
