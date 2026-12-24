@@ -1,8 +1,11 @@
 // Herzstück: nimmt jede Anfrage an und entscheidet, wohin sie gehört.
 //
-// Zwei Betriebsarten:
-//   ohne SEITEN_DOMAIN   Panel auf /, Seiten auf /name/
-//   mit SEITEN_DOMAIN    Panel auf example.de, Seiten auf name.example.de
+// Drei Betriebsarten:
+//   SEITEN_DOMAIN   Panel auf example.de, Seiten auf name.example.de
+//   SEITEN_WORKER   Panel auf reinwurf.konto.workers.dev, Seiten auf seiten.konto.workers.dev/name/
+//   nichts davon    Panel auf /, Seiten auf /name/. Nur zum Ausprobieren: Panel und
+//                   fremde Seiten teilen sich dann eine Adresse, das ist mit mehreren
+//                   Leuten nicht sicher.
 import { Speicher } from "./speicher.js";
 import { Fehler, json, nameGueltig } from "./werkzeug.js";
 import { api } from "./api.js";
@@ -24,23 +27,33 @@ export class App {
    * @param db        Datenbank-Adapter, siehe speicher.js
    * @param dateien   (request) => Response für die Dateien des Panels
    */
-  constructor({ db, dateien, passwort, seitenDomain, maxDatei }) {
+  constructor({ db, dateien, passwort, seitenDomain, seitenWorker, maxDatei }) {
     this.speicher = new Speicher(db);
     this.dateien = dateien;
     this.passwort = passwort;
     this.seitenDomain = seitenDomain?.trim().toLowerCase() || null;
+    this.seitenWorker = seitenWorker || null;
     this.maxDatei = maxDatei;
   }
 
   // Die Adresse, die immer funktioniert, auch wenn eine eigene Domain noch
   // nicht fertig eingerichtet ist.
   grundadresse(url, seite) {
+    if (this.seitenWorker) return `${url.protocol}//${this.seitenHost(url.host)}/${seite.name}/`;
     if (this.seitenDomain) return `${url.protocol}//${seite.name}.${this.seitenDomain}${url.port ? `:${url.port}` : ""}/`;
     return `${url.origin}/${seite.name}/`;
   }
 
   adresse(url, seite) {
     return seite.domain ? `https://${seite.domain}/` : this.grundadresse(url, seite);
+  }
+
+  // reinwurf.konto.workers.dev -> seiten.konto.workers.dev
+  seitenHost(host) {
+    return `${this.seitenWorker}.${host.split(".").slice(1).join(".")}`;
+  }
+  get getrennt() {
+    return !!(this.seitenDomain || this.seitenWorker);
   }
 
   unterdomain(host) {
@@ -88,7 +101,9 @@ export class App {
     if (direkt) return ausliefern(direkt, "", weg.slice(1));
     if (unter) return nichtGefunden();
 
-    // 2. Panel
+    // 2. Panel. Auf der Adresse der Seiten gibt es davon nichts.
+    const seitenHost = !!this.seitenWorker && host.split(".")[0] === this.seitenWorker;
+    if (seitenHost && (weg === "/" || weg.startsWith("/_") || weg === "/robots.txt" || weg === "/favicon.ico")) return nichtGefunden();
     if (weg.startsWith("/_api/")) return api({ app: this, request, url, ip });
     if (weg === "/robots.txt") return new Response("User-agent: *\nDisallow: /_api/\nDisallow: /_panel/\n");
     if (weg === "/" || weg.startsWith("/_panel/") || weg === "/favicon.ico") {
@@ -104,7 +119,7 @@ export class App {
     const [, name, rest] = /^\/([^/]+)(\/.*)?$/s.exec(weg) ?? [];
     const seite = name && nameGueltig(name) && speicher.seiteNachName(name);
     if (seite) {
-      if (this.seitenDomain) {
+      if (this.seitenDomain || (this.seitenWorker && !seitenHost)) {
         const pfad = url.pathname.slice(name.length + 2);
         return Response.redirect(this.grundadresse(url, seite) + pfad + url.search, 302);
       }

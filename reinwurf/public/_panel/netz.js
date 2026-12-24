@@ -1,8 +1,8 @@
 // Spricht mit dem Server.
 //
-// Der Anmeldeschlüssel: Liegen die Seiten unter derselben Adresse wie das Panel
-// (/name/), könnte eine reingeworfene Seite den localStorage mitlesen. Deshalb
-// kommt er dann nur in den sessionStorage, der nur für diesen Tab gilt.
+// Der Anmeldeschlüssel: Haben die Seiten eine eigene Adresse, bleibt man dauerhaft
+// angemeldet. Beim Ausprobieren ohne getrennte Adressen könnte eine reingeworfene
+// Seite den localStorage mitlesen. Dann kommt er nur in den sessionStorage dieses Tabs.
 const FACH = "reinwurf-schluessel";
 let dauerhaft = false;
 export let maxDatei = 25 * 1024 * 1024;
@@ -11,15 +11,16 @@ export const beiAbmelden = (fn) => (aufAbmelden = fn);
 
 export async function status() {
   const s = await (await fetch("/_api/status")).json();
-  dauerhaft = s.eigeneAdressen;
+  dauerhaft = s.getrennt;
   maxDatei = s.maxDatei;
   return s;
 }
 const fach = () => (dauerhaft ? localStorage : sessionStorage);
 export const angemeldet = () => !!fach().getItem(FACH);
 export const abmelden = () => fach().removeItem(FACH);
-export async function anmelden(passwort) {
-  const { schluessel } = await ruf("anmelden", { method: "POST", daten: { passwort } });
+/** Anmelden, registrieren, Passwort setzen: Alle antworten mit einem neuen Schlüssel. */
+export async function sitzung(weg, daten, method = "POST") {
+  const { schluessel } = await ruf(weg, { method, daten });
   fach().setItem(FACH, schluessel);
 }
 

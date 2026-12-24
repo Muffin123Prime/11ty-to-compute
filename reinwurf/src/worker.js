@@ -14,6 +14,7 @@ export class Reinwurf extends DurableObject {
       dateien: (request) => env.ASSETS.fetch(request),
       passwort: env.ADMIN_PASSWORT,
       seitenDomain: env.SEITEN_DOMAIN,
+      seitenWorker: env.SEITEN_WORKER,
       maxDatei: 25 * 1024 * 1024, // mehr passt nicht sicher in den Arbeitsspeicher
     });
   }

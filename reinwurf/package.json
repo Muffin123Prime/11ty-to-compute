@@ -9,14 +9,7 @@
     "start": "node src/node.js",
     "test": "node --test tests/*.test.js",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy && wrangler deploy -c wrangler.seiten.jsonc"
   },
-  "devDependencies": { "wrangler": "^4.177.0" },
-  "cloudflare": {
-    "bindings": {
-      "ADMIN_PASSWORT": {
-        "description": "Dein Passwort für Reinwurf. Denk dir eins mit mindestens 10 Zeichen aus und merk es dir: Damit meldest du dich an."
-      }
-    }
-  }
+  "devDependencies": { "wrangler": "^4.177.0" }
 }

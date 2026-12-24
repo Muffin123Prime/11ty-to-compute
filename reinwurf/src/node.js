@@ -101,13 +101,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const datei = join(daten, "passwort.txt");
     if (!existsSync(datei)) writeFileSync(datei, `${randomBytes(9).toString("base64url")}\n`, { mode: 0o600 });
     passwort = readFileSync(datei, "utf8").trim();
-    console.log(`Dein Passwort: ${passwort}   (steht auch in ${datei})`);
+    console.log(`Anmelden mit Name „admin“ und Passwort: ${passwort}   (steht auch in ${datei})`);
   }
   const db = datenbank(join(daten, "reinwurf.db"));
   const app = new App({
     db, passwort,
     dateien: panelDateien(),
     seitenDomain: process.env.SEITEN_DOMAIN,
+    seitenWorker: process.env.SEITEN_WORKER,
     maxDatei: (Number(process.env.MAX_MB) || 200) * 1024 * 1024,
   });
   const port = Number(process.env.PORT) || 3000;

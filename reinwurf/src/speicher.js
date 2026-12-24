@@ -11,11 +11,20 @@ export const VERSIONEN = 20; // so viele ältere Stände bleiben pro Seite erhal
 const STUNDE = 3600_000;
 
 const SCHEMA = [
+  // passwort NULL: Es gilt das Startpasswort aus ADMIN_PASSWORT (nur Konto 1).
+  `CREATE TABLE IF NOT EXISTS nutzer (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kennung TEXT NOT NULL UNIQUE, passwort TEXT,
+     admin INTEGER NOT NULL DEFAULT 0, gesperrt INTEGER NOT NULL DEFAULT 0, limit_mb INTEGER NOT NULL,
+     zuruecksetzen TEXT, erstellt INTEGER NOT NULL, aktiv INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS aktivitaet (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, zeit INTEGER NOT NULL, nutzer INTEGER, wer TEXT NOT NULL,
+     art TEXT NOT NULL, was TEXT NOT NULL, seite INTEGER)`,
   `CREATE TABLE IF NOT EXISTS einstellungen (name TEXT PRIMARY KEY, wert TEXT) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS seiten (
-     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, domain TEXT UNIQUE,
-     version INTEGER, passwort TEXT, pause INTEGER NOT NULL DEFAULT 0, spa INTEGER NOT NULL DEFAULT 0,
+     id INTEGER PRIMARY KEY AUTOINCREMENT, nutzer INTEGER NOT NULL, name TEXT NOT NULL UNIQUE, domain TEXT UNIQUE,
+     sperre INTEGER NOT NULL DEFAULT 0, version INTEGER, passwort TEXT, pause INTEGER NOT NULL DEFAULT 0, spa INTEGER NOT NULL DEFAULT 0,
      ablauf INTEGER, erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS seiten_nutzer ON seiten (nutzer)`,
   `CREATE TABLE IF NOT EXISTS versionen (
      id INTEGER PRIMARY KEY AUTOINCREMENT, seite INTEGER NOT NULL, erstellt INTEGER NOT NULL,
      notiz TEXT, dateien INTEGER NOT NULL, bytes INTEGER NOT NULL)`,
@@ -35,6 +44,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS bremse (schluessel TEXT PRIMARY KEY, anzahl INTEGER NOT NULL, bis INTEGER NOT NULL) WITHOUT ROWID`,
 ];
 
+// Jede Seite kommt mit ihrem Besitzer. Ist dessen Konto gesperrt, ist auch die Seite weg.
+const SEITE = `SELECT s.*, n.name AS besitzer, n.gesperrt AS besitzer_gesperrt FROM seiten s JOIN nutzer n ON n.id=s.nutzer`;
+export const LIMIT_MB = 100;
+export const kennung = (name) => name.normalize("NFKC").toLowerCase();
+
 export class Speicher {
   constructor(db) {
     this.db = db;
@@ -44,6 +58,11 @@ export class Speicher {
       this.geheimnis = zufall(32);
       db.alle(`INSERT INTO einstellungen VALUES ('geheimnis', ?)`, this.geheimnis);
     }
+  }
+  einstellung(name, wert) {
+    if (wert === undefined) return this.eins(`SELECT wert FROM einstellungen WHERE name=?`, name)?.wert ?? null;
+    if (wert === null) this.db.alle(`DELETE FROM einstellungen WHERE name=?`, name);
+    else this.db.alle(`INSERT INTO einstellungen VALUES (?,?) ON CONFLICT DO UPDATE SET wert=excluded.wert`, name, wert);
   }
   eins(sql, ...werte) {
     return this.db.alle(sql, ...werte)[0];
@@ -104,32 +123,99 @@ export class Speicher {
     return this.eins(`SELECT COALESCE(SUM(bytes),0) AS n FROM inhalte`).n;
   }
 
-  // ---------- Seiten ----------
-  seite(id) {
-    return this.eins(`SELECT * FROM seiten WHERE id=?`, id);
+  // ---------- Nutzer ----------
+  nutzer(id) {
+    return this.eins(`SELECT * FROM nutzer WHERE id=?`, id);
   }
-  seiteNachName(name) {
-    return this.eins(`SELECT * FROM seiten WHERE name=?`, name);
+  nutzerNachName(name) {
+    return this.eins(`SELECT * FROM nutzer WHERE kennung=?`, kennung(name));
   }
-  seiteNachDomain(domain) {
-    return this.eins(`SELECT * FROM seiten WHERE domain=?`, domain);
-  }
-  seiten() {
-    return this.db.alle(
-      `SELECT s.*, v.dateien, v.bytes,
-         (SELECT COALESCE(SUM(anzahl),0) FROM aufrufe a WHERE a.seite=s.id AND a.tag>=?) AS woche,
-         (SELECT COUNT(*) FROM nachrichten n WHERE n.seite=s.id AND n.gelesen=0) AS neu
-       FROM seiten s LEFT JOIN versionen v ON v.id=s.version ORDER BY s.geaendert DESC`,
-      tag(Date.now() - 6 * 24 * STUNDE),
+  nutzerAnlegen(name, passwort, admin = 0) {
+    return this.eins(
+      `INSERT INTO nutzer (name, kennung, passwort, admin, limit_mb, erstellt) VALUES (?,?,?,?,?,?) RETURNING *`,
+      name, kennung(name), passwort, admin, admin ? 1000 : LIMIT_MB, Date.now(),
     );
   }
-  seiteAnlegen(name) {
+  nutzerAendern(id, felder) {
+    for (const [feld, wert] of Object.entries(felder)) {
+      if (!["name", "kennung", "passwort", "admin", "gesperrt", "limit_mb", "zuruecksetzen", "aktiv"].includes(feld)) throw new Error(feld);
+      this.db.alle(`UPDATE nutzer SET ${feld}=? WHERE id=?`, wert, id);
+    }
+  }
+  nutzerZahl() {
+    return this.eins(`SELECT COUNT(*) AS n FROM nutzer`).n;
+  }
+  nutzerListe() {
+    const belegt = new Map(
+      this.db.alle(`SELECT nutzer, SUM(bytes) AS n FROM (
+          SELECT DISTINCT s.nutzer, d.hash, d.bytes FROM dateien d JOIN versionen v ON v.id=d.version JOIN seiten s ON s.id=v.seite
+        ) GROUP BY nutzer`).map((z) => [z.nutzer, z.n]),
+    );
+    return this.db.alle(
+      `SELECT n.id, n.name, n.admin, n.gesperrt, n.limit_mb, n.erstellt, n.aktiv,
+         (SELECT COUNT(*) FROM seiten s WHERE s.nutzer=n.id) AS seiten,
+         (SELECT COALESCE(SUM(a.anzahl),0) FROM aufrufe a JOIN seiten s ON s.id=a.seite WHERE s.nutzer=n.id) AS aufrufe
+       FROM nutzer n ORDER BY COALESCE(n.aktiv, n.erstellt) DESC`,
+    ).map((n) => ({ ...n, belegt: belegt.get(n.id) ?? 0 }));
+  }
+  nutzerLoeschen(id) {
+    for (const s of this.db.alle(`SELECT id FROM seiten WHERE nutzer=?`, id)) this.seiteLoeschen(s.id);
+    this.db.alle(`DELETE FROM nutzer WHERE id=?`, id);
+    this.db.alle(`UPDATE aktivitaet SET nutzer=NULL WHERE nutzer=?`, id);
+  }
+  // Gleiche Dateien in mehreren Versionen zählen nur einmal.
+  belegtVon(nutzer, dazu = []) {
+    const da = new Map(
+      this.db.alle(
+        `SELECT DISTINCT d.hash, d.bytes FROM dateien d JOIN versionen v ON v.id=d.version JOIN seiten s ON s.id=v.seite WHERE s.nutzer=?`,
+        nutzer,
+      ).map((d) => [d.hash, d.bytes]),
+    );
+    for (const d of dazu) da.set(d.hash, d.bytes);
+    return [...da.values()].reduce((a, b) => a + b, 0);
+  }
+
+  // ---------- Aktivität ----------
+  notieren(nutzer, art, was = "", seite = null) {
+    const { id } = this.eins(
+      `INSERT INTO aktivitaet (zeit, nutzer, wer, art, was, seite) VALUES (?,?,?,?,?,?) RETURNING id`,
+      Date.now(), nutzer.id, nutzer.name, art, was, seite,
+    );
+    this.db.alle(`DELETE FROM aktivitaet WHERE id <= ?`, id - 500);
+  }
+  aktivitaet(anzahl = 100) {
+    return this.db.alle(
+      `SELECT a.*, EXISTS (SELECT 1 FROM seiten s WHERE s.id=a.seite) AS da FROM aktivitaet a ORDER BY id DESC LIMIT ?`, anzahl);
+  }
+
+  // ---------- Seiten ----------
+  seite(id) {
+    return this.eins(`${SEITE} WHERE s.id=?`, id);
+  }
+  seiteNachName(name) {
+    return this.eins(`${SEITE} WHERE s.name=?`, name);
+  }
+  seiteNachDomain(domain) {
+    return this.eins(`${SEITE} WHERE s.domain=?`, domain);
+  }
+  /** @param nutzer Nummer des Besitzers oder null für alle Seiten */
+  seiten(nutzer) {
+    return this.db.alle(
+      `SELECT s.*, n.name AS besitzer, n.gesperrt AS besitzer_gesperrt, v.dateien, v.bytes,
+         (SELECT COALESCE(SUM(anzahl),0) FROM aufrufe a WHERE a.seite=s.id AND a.tag>=?) AS woche,
+         (SELECT COUNT(*) FROM nachrichten n WHERE n.seite=s.id AND n.gelesen=0) AS neu
+       FROM seiten s JOIN nutzer n ON n.id=s.nutzer LEFT JOIN versionen v ON v.id=s.version
+       WHERE (? IS NULL OR s.nutzer=?) ORDER BY s.geaendert DESC`,
+      tag(Date.now() - 6 * 24 * STUNDE), nutzer, nutzer,
+    );
+  }
+  seiteAnlegen(nutzer, name) {
     const jetzt = Date.now();
-    return this.eins(`INSERT INTO seiten (name, erstellt, geaendert) VALUES (?,?,?) RETURNING *`, name, jetzt, jetzt);
+    return this.eins(`INSERT INTO seiten (nutzer, name, erstellt, geaendert) VALUES (?,?,?,?) RETURNING *`, nutzer, name, jetzt, jetzt);
   }
   seiteAendern(id, felder) {
     for (const [feld, wert] of Object.entries(felder)) {
-      if (!["name", "domain", "passwort", "pause", "spa", "ablauf"].includes(feld)) throw new Error(feld);
+      if (!["name", "domain", "passwort", "pause", "spa", "ablauf", "sperre"].includes(feld)) throw new Error(feld);
       this.db.alle(`UPDATE seiten SET ${feld}=? WHERE id=?`, wert, id);
     }
   }
@@ -183,11 +269,12 @@ export class Speicher {
       seite, tag(Date.now()), pfad,
     );
   }
+  /** @param seite Nummer der Seite oder null für alle zusammen */
   statistik(seite, tage = 30) {
     const heute = Date.now();
     const seit = tag(heute - (tage - 1) * 24 * STUNDE);
     const proTag = new Map(
-      this.db.alle(`SELECT tag, SUM(anzahl) AS n FROM aufrufe WHERE seite=? AND tag>=? GROUP BY tag`, seite, seit)
+      this.db.alle(`SELECT tag, SUM(anzahl) AS n FROM aufrufe WHERE (?1 IS NULL OR seite=?1) AND tag>=?2 GROUP BY tag`, seite, seit)
         .map((z) => [z.tag, z.n]),
     );
     const verlauf = [];
@@ -199,7 +286,7 @@ export class Speicher {
     }
     return {
       verlauf,
-      gesamt: this.eins(`SELECT COALESCE(SUM(anzahl),0) AS n FROM aufrufe WHERE seite=?`, seite).n,
+      gesamt: this.eins(`SELECT COALESCE(SUM(anzahl),0) AS n FROM aufrufe WHERE ?1 IS NULL OR seite=?1`, seite).n,
       beliebt: this.db.alle(
         `SELECT pfad, SUM(anzahl) AS anzahl FROM aufrufe WHERE seite=? AND tag>=? GROUP BY pfad ORDER BY anzahl DESC LIMIT 8`,
         seite, seit,
@@ -230,13 +317,13 @@ export class Speicher {
     const z = this.eins(`SELECT anzahl, bis FROM bremse WHERE schluessel=?`, schluessel);
     return !!z && z.bis > Date.now() && z.anzahl >= max;
   }
-  bremsen(schluessel, minuten = 15) {
+  bremsen(schluessel, minuten = 15, menge = 1) {
     const jetzt = Date.now();
     this.db.alle(
-      `INSERT INTO bremse VALUES (?,1,?) ON CONFLICT DO UPDATE SET
-         anzahl = CASE WHEN bis < ? THEN 1 ELSE anzahl+1 END,
+      `INSERT INTO bremse VALUES (?,?,?) ON CONFLICT DO UPDATE SET
+         anzahl = CASE WHEN bis < ? THEN excluded.anzahl ELSE anzahl+excluded.anzahl END,
          bis = CASE WHEN bis < ? THEN excluded.bis ELSE bis END`,
-      schluessel, jetzt + minuten * 60_000, jetzt, jetzt,
+      schluessel, menge, jetzt + minuten * 60_000, jetzt, jetzt,
     );
   }
   bremseLoesen(schluessel) {

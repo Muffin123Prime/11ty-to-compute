@@ -19,9 +19,9 @@ function werkbank(app, ort = "http://host.test") {
     (await (await holen("/_api/inhalte", { method: "POST", headers: { authorization: `Bearer ${schluessel}` }, body: d })).json()).hash;
   const packen = (o) => Promise.all(Object.entries(o).map(async ([pfad, d]) => ({ pfad, hash: await inhalt(d) })));
   return {
-    holen, api, inhalt, packen,
+    setzen: (s) => (schluessel = s), holen, api, inhalt, packen,
     async anmelden() {
-      schluessel = (await api("anmelden", "POST", { passwort: PW })).daten.schluessel;
+      schluessel = (await api("anmelden", "POST", { name: "Admin", passwort: PW })).daten.schluessel;
       assert.ok(schluessel);
     },
     seite: async (name, o) => (await api("seiten", "POST", { name, dateien: await packen(o) })).daten,
@@ -54,21 +54,21 @@ test("Ohne Anmeldung geht nichts", async () => {
     assert.equal((await w.api(weg, m)).status, 401, weg);
   const gefaelscht = await w.holen("/_api/seiten", { headers: { authorization: `Bearer ${Date.now() + 1e9}.${"a".repeat(64)}` } });
   assert.equal(gefaelscht.status, 401);
-  assert.equal((await w.api("anmelden", "POST", { passwort: "falsch" })).status, 401);
+  assert.equal((await w.api("anmelden", "POST", { name: "admin", passwort: "falsch" })).status, 401);
 });
 
 test("Anmelden wird nach 10 Fehlversuchen gebremst, auch bei gleichzeitigen", async () => {
   const w = werkbank(neueApp());
-  const alle = await Promise.all(Array.from({ length: 30 }, () => w.api("anmelden", "POST", { passwort: "falsch" })));
+  const alle = await Promise.all(Array.from({ length: 30 }, () => w.api("anmelden", "POST", { name: "admin", passwort: "falsch" })));
   assert.equal(alle.filter((r) => r.status === 401).length, 10);
-  assert.equal((await w.api("anmelden", "POST", { passwort: PW })).status, 429);
+  assert.equal((await w.api("anmelden", "POST", { name: "Admin", passwort: PW })).status, 429);
 });
 
 test("Schwaches oder fehlendes Admin-Passwort sperrt alles", async () => {
   for (const passwort of [undefined, "bitte-aendern", "kurz"]) {
     const w = werkbank(neueApp({ passwort }));
     assert.ok((await w.api("status")).daten.problem);
-    assert.equal((await w.api("anmelden", "POST", { passwort: passwort ?? "" })).status, 503);
+    assert.equal((await w.api("anmelden", "POST", { name: "admin", passwort: passwort ?? "" })).status, 503);
   }
 });
 
@@ -194,7 +194,7 @@ test("Formulare landen im Postfach, Bots und Umleitungen nicht", async () => {
   const { daten } = await w.api(`seiten/${s.id}/nachrichten`);
   assert.deepEqual(daten.map((n) => n.felder), [{ Name: "Cem", Tag: "Sa, So" }, { Name: "Ben" }, { Name: "Mia <b>" }]);
   await w.api(`seiten/${s.id}/gelesen`, "POST");
-  assert.equal((await w.api("seiten")).daten.seiten[0].neu, 0);
+  assert.equal((await w.api("seiten")).daten[0].neu, 0);
   let letzter;
   for (let i = 0; i < 11; i++) letzter = await senden({ a: "1" }, "9.9.9.9");
   assert.equal(letzter.status, 429);
@@ -220,7 +220,7 @@ test("Ungültige Eingaben werden abgelehnt", async () => {
     assert.equal((await w.api("seiten", "POST", { dateien: [{ pfad, hash }] })).status, 400, JSON.stringify(pfad));
   assert.equal((await w.api("seiten", "POST", { dateien: [{ pfad: "a", hash: "f".repeat(64) }] })).status, 409);
   assert.equal((await w.api("seiten", "POST", { dateien: [{ pfad: "a", hash }, { pfad: "a", hash }] })).status, 400);
-  assert.equal((await w.api("seiten")).daten.seiten.length, 0);
+  assert.equal((await w.api("seiten")).daten.length, 0);
   const s = await w.seite("a", { "index.html": "x" });
   await w.seite("b", { "index.html": "x" });
   for (const [k, st] of [[{ name: "b" }, 409], [{ name: "Ä" }, 400], [{ name: "www" }, 400], [{ domain: "host.test" }, 400], [{ domain: "quatsch" }, 400], [{ ablauf: "x" }, 400]])
@@ -256,11 +256,115 @@ test("Läuft als echter Webserver", async (t) => {
   const server = await starten({ app, port: 0 });
   t.after(() => server.close());
   const ort = `http://localhost:${server.address().port}`;
-  const s = await (await fetch(`${ort}/_api/anmelden`, { method: "POST", body: JSON.stringify({ passwort: PW }) })).json();
+  const s = await (await fetch(`${ort}/_api/anmelden`, { method: "POST", body: JSON.stringify({ name: "admin", passwort: PW }) })).json();
   const auth = { authorization: `Bearer ${s.schluessel}` };
   const { hash } = await (await fetch(`${ort}/_api/inhalte`, { method: "POST", headers: auth, body: "<b>hi</b>" })).json();
   const seite = await (await fetch(`${ort}/_api/seiten`, { method: "POST", headers: auth, body: JSON.stringify({ name: "x", dateien: [{ pfad: "index.html", hash }] }) })).json();
   assert.equal(seite.url, `${ort}/x/`);
   assert.equal(await (await fetch(seite.url)).text(), "<b>hi</b>");
   assert.equal((await fetch(seite.url, { method: "HEAD" })).status, 200);
+});
+
+async function mitNutzern(...namen) {
+  const w = await fertig();
+  const code = (await w.api("admin/einladung", "POST")).daten.einladung;
+  const leute = [];
+  for (const name of namen) {
+    const n = werkbank(w.app);
+    const r = await n.api("registrieren", "POST", { code, name, passwort: "passwort-" + name });
+    assert.equal(r.status, 201, JSON.stringify(r.daten));
+    n.setzen(r.daten.schluessel);
+    n.id = (await n.api("ich")).daten.id;
+    leute.push(n);
+  }
+  return [w, code, ...leute];
+}
+
+test("Einladung: nur mit gültigem Link, Namen sind eindeutig", async () => {
+  const [w, code] = await mitNutzern("Mia");
+  const neu = async (k) => (await werkbank(w.app).api("registrieren", "POST", { code, name: "Ben", passwort: "12345678", ...k })).status;
+  assert.equal(await neu({ code: "falsch" }), 403);
+  assert.equal(await neu({ code: undefined }), 403);
+  assert.equal(await neu({ name: "MIA" }), 409);
+  assert.equal(await neu({ name: "admin" }), 409);
+  assert.equal(await neu({ name: "<b>" }), 400);
+  assert.equal(await neu({ passwort: "kurz" }), 400);
+  assert.equal(await neu({ nurPruefen: true }), 200);
+  await w.api("admin/einladung", "DELETE");
+  assert.equal(await neu({}), 403);
+  assert.equal((await w.api("admin/uebersicht")).daten.nutzer.length, 2);
+});
+
+test("Nutzer sehen nur eigene Seiten, der Admin sieht alle", async () => {
+  const [w, , mia, ben] = await mitNutzern("Mia", "Ben");
+  const s = await mia.seite("mias", { "index.html": "x" });
+  await ben.seite("bens", { "index.html": "y" });
+  assert.deepEqual((await mia.api("seiten?alle=1")).daten.map((x) => x.name), ["mias"]);
+  const alle = (await w.api("seiten?alle=1")).daten;
+  assert.deepEqual(alle.map((x) => x.besitzer.name).sort(), ["Ben", "Mia"]);
+  for (const [weg, m, d] of [["", "GET"], ["", "DELETE"], ["", "PATCH", { name: "z" }], ["/nachrichten", "GET"], ["/live", "POST", { version: 1 }], ["/versionen/1", "GET"]])
+    assert.equal((await ben.api(`seiten/${s.id}${weg}`, m, d)).status, 404, m + weg);
+  for (const [weg, m] of [["uebersicht", "GET"], ["einladung", "POST"], ["nutzer/1", "DELETE"], ["nutzer/2/link", "POST"]])
+    assert.equal((await ben.api(`admin/${weg}`, m)).status, 403, weg);
+  assert.equal((await ben.api(`seiten/${(await ben.api("seiten")).daten[0].id}`, "PATCH", { domain: "x.de" })).status, 403);
+  assert.equal((await w.api(`seiten/${s.id}`)).status, 200);
+  assert.equal((await ben.api(`seiten/${(await ben.api("seiten")).daten[0].id}`, "PATCH", { name: "mias" })).status, 409);
+});
+
+test("Sperren nimmt Konto und Seiten offline, Löschen räumt alles weg", async () => {
+  const [w, , mia] = await mitNutzern("Mia");
+  const s = await mia.seite("mias", { "index.html": "x" });
+  await w.api(`seiten/${s.id}`, "PATCH", { sperre: true });
+  assert.equal((await w.holen("/mias/")).status, 410);
+  assert.equal((await mia.api(`seiten/${s.id}`, "PATCH", { sperre: false })).status, 403);
+  await w.api(`seiten/${s.id}`, "PATCH", { sperre: false });
+  assert.equal((await w.holen("/mias/")).status, 200);
+  await w.api(`admin/nutzer/${mia.id}`, "PATCH", { gesperrt: true });
+  assert.equal((await mia.api("seiten")).status, 401);
+  assert.equal((await w.holen("/mias/")).status, 410);
+  assert.equal((await mia.api("anmelden", "POST", { name: "Mia", passwort: "passwort-Mia" })).status, 403);
+  await w.api(`admin/nutzer/${mia.id}`, "DELETE");
+  assert.equal((await w.holen("/mias/")).status, 404);
+  assert.equal((await w.api("admin/nutzer/1", "DELETE")).status, 400);
+  assert.ok((await w.api("admin/uebersicht")).daten.aktivitaet.some((a) => a.art === "seite" && a.wer === "Mia"));
+});
+
+test("Passwort: ändern, per Link zurücksetzen, Notausgang für den Admin", async () => {
+  const [w, , mia] = await mitNutzern("Mia");
+  assert.equal((await mia.api("ich", "PATCH", { altes: "falsch", passwort: "neues-passwort" })).status, 400);
+  assert.equal((await mia.api("ich", "PATCH", { altes: "passwort-Mia", passwort: "neues-passwort" })).status, 200);
+  assert.equal((await mia.api("ich")).status, 401, "alte Sitzung ist weg");
+  const { code } = (await w.api(`admin/nutzer/${mia.id}/link`, "POST")).daten;
+  assert.equal((await mia.api("zuruecksetzen", "POST", { code: `${mia.id}-falsch`, passwort: "drittes-passwort" })).status, 403);
+  assert.equal((await mia.api("zuruecksetzen", "POST", { code, passwort: "drittes-passwort" })).status, 200);
+  assert.equal((await mia.api("zuruecksetzen", "POST", { code, passwort: "viertes-passwort" })).status, 403);
+  assert.equal((await mia.api("anmelden", "POST", { name: "mia", passwort: "drittes-passwort" })).status, 200);
+
+  assert.equal((await w.api("ich")).daten.startpasswort, true);
+  const r = await w.api("ich", "PATCH", { name: "Chef", passwort: "chef-passwort" });
+  w.setzen(r.daten.schluessel);
+  assert.deepEqual([(await w.api("ich")).daten.name, (await w.api("ich")).daten.startpasswort], ["Chef", false]);
+  const an = async (app, passwort) => (await werkbank(app).api("anmelden", "POST", { name: "chef", passwort })).status;
+  assert.equal(await an(w.app, PW), 401);
+  const wieder = (passwort) => new App({ db: w.app.speicher.db, dateien: panelDateien(), passwort, maxDatei: 1e6 });
+  assert.equal(await an(wieder(PW), "chef-passwort"), 200, "Neustart ändert nichts");
+  assert.equal(await an(wieder("ganz-neues-start"), "ganz-neues-start"), 200);
+});
+
+test("Speicherplatz pro Person ist begrenzt", async () => {
+  const [w, , mia] = await mitNutzern("Mia");
+  await w.api(`admin/nutzer/${mia.id}`, "PATCH", { limit: 1 });
+  const dateien = await mia.packen({ "index.html": "x", "gross.bin": new Uint8Array(1.2e6) });
+  assert.equal((await mia.api("seiten", "POST", { dateien })).status, 507);
+  assert.equal((await mia.api("seiten", "POST", { dateien: dateien.slice(0, 1) })).status, 201);
+});
+
+test("Getrennte Adressen: Panel und Seiten berühren sich nicht", async () => {
+  const w = await fertig({ seitenWorker: "seiten" }, "https://reinwurf.konto.test");
+  const s = await w.seite("a", { "index.html": `<img src="/b.png">`, "b.png": "bild" });
+  assert.equal(s.url, "https://seiten.konto.test/a/");
+  assert.equal(await (await w.holen(s.url)).text(), `<img src="/a/b.png">`);
+  assert.equal((await w.holen("https://reinwurf.konto.test/a/x?y=1")).headers.get("location"), "https://seiten.konto.test/a/x?y=1");
+  for (const weg of ["/", "/_api/status", "/_panel/panel.js"]) assert.equal((await w.holen("https://seiten.konto.test" + weg)).status, 404, weg);
+  assert.equal((await w.holen("https://seiten.konto.test/b.png", { headers: { referer: s.url } })).headers.get("location"), "/a/b.png");
 });

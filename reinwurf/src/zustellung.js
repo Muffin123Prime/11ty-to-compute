@@ -5,7 +5,7 @@ import { danke, dateiliste, nichtErreichbar, nichtGefunden, passwortSeite } from
 const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|curl|wget|python/i;
 const NACHRICHTEN_MAX = 1000;
 
-export const online = (s) => !!s.version && !s.pause && !(s.ablauf && s.ablauf < Date.now());
+export const online = (s) => !!s.version && !s.pause && !s.sperre && !s.besitzer_gesperrt && !(s.ablauf && s.ablauf < Date.now());
 
 /**
  * @param basis "" wenn die Seite eine eigene Adresse hat, sonst "/name"

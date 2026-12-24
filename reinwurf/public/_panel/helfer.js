@@ -64,7 +64,7 @@ export const fragen = (titel, text, ja) =>
     d.addEventListener("close", () => ok(false));
   });
 
-export async function kopieren(text) {
+export async function kopieren(text, gesagt = "Link kopiert") {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -75,7 +75,7 @@ export async function kopieren(text) {
     document.execCommand("copy");
     t.remove();
   }
-  meldung("Link kopiert");
+  meldung(gesagt);
 }
 
 export function groesse(b = 0) {
@@ -85,6 +85,8 @@ export function groesse(b = 0) {
 }
 export const zahl = (n) => n.toLocaleString("de-DE");
 export const mal = (n, eins, viele) => `${zahl(n)} ${n === 1 ? eins : viele}`;
+
+export const teilen = (url, titel) => navigator.share?.({ url, title: titel }).catch(() => {});
 
 const relativ = new Intl.RelativeTimeFormat("de", { numeric: "auto" });
 export function vor(ms) {

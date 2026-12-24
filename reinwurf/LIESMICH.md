@@ -6,18 +6,22 @@ Datei reinwerfen, Website haben. Dein eigenes kleines Netlify, ohne Wasserzeiche
 
 Eine Website muss auf einem Computer liegen, der immer an ist. Dafür gibt es zwei Wege.
 
-### Weg 1: Cloudflare (kostenlos, ohne Vorwissen)
+### Weg 1: Cloudflare (kostenlos)
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Muffin123Prime/11ty-to-compute/tree/main/reinwurf)
+Einmal im Terminal, in diesem Ordner, mit [Node.js](https://nodejs.org) ab Version 22.13:
 
-1. Auf den Knopf klicken und bei Cloudflare anmelden.
-2. GitHub verbinden, wenn Cloudflare danach fragt. Es legt dort eine eigene Kopie von Reinwurf an.
-3. Bei `ADMIN_PASSWORT` ein eigenes Passwort mit mindestens 10 Zeichen eintragen. `bitte-aendern` lehnt Reinwurf ab.
-4. Auf „Deploy“ klicken und kurz warten.
+```
+npm install
+npx wrangler login
+npm run deploy
+npx wrangler secret put ADMIN_PASSWORT
+```
 
-Danach läuft Reinwurf unter `https://reinwurf.DEIN-NAME.workers.dev`, deine Seiten unter `https://reinwurf.DEIN-NAME.workers.dev/seitenname/`.
+Danach gibt es zwei Adressen: `https://reinwurf.DEIN-NAME.workers.dev` für euch zum Anmelden und `https://seiten.DEIN-NAME.workers.dev/seitenname/` für die Websites. Die Trennung ist wichtig: So kann keine hochgeladene Seite an eure Konten.
 
-Passwort vergessen? Im Cloudflare-Dashboard beim Worker unter Settings → Variables and Secrets ein neues `ADMIN_PASSWORT` setzen.
+Beim ersten Anmelden heißt der Admin `admin`, das Passwort ist `ADMIN_PASSWORT`. Reinwurf fragt dann gleich nach einem eigenen Namen und Passwort.
+
+**Admin-Passwort vergessen?** `ADMIN_PASSWORT` auf einen neuen Wert setzen (im Terminal wie oben oder im Cloudflare-Dashboard unter Settings → Variables and Secrets). Damit kommt der Admin wieder rein.
 
 Grenzen im Gratis-Tarif (Stand Dezember 2026): 1 GB Speicher, 100.000 Anfragen am Tag, 25 MB pro Datei. Jedes Bild und jede CSS-Datei zählt als eine Anfrage. Ist das Tageslimit erreicht, sind die Seiten bis zum nächsten Tag (0 Uhr UTC) nicht erreichbar.
 
@@ -37,7 +41,16 @@ Reinwurf liegt dann auf `https://example.de`, jede Seite bekommt ihre eigene Adr
 
 ### Nur ausprobieren
 
-Mit [Node.js](https://nodejs.org) ab Version 22.13: `node src/node.js`, dann <http://localhost:3000> öffnen. Das Passwort steht im Terminal. Andere können die Seiten so nicht sehen.
+Mit [Node.js](https://nodejs.org) ab Version 22.13: `node src/node.js`, dann <http://localhost:3000> öffnen. Name und Passwort stehen im Terminal. Andere können die Seiten so nicht sehen.
+
+## Leute dazuholen
+
+Der Admin macht unter Admin → Überblick einen Einladungslink und verschickt ihn. Jeder legt sich damit selbst ein Konto an. Den Link kann er jederzeit austauschen oder ausschalten.
+
+- **Nutzer** sehen und ändern nur ihre eigenen Seiten. Jeder hat 100 MB Platz.
+- **Der Admin** sieht alle Leute, alle Seiten, alle Nachrichten und was zuletzt passiert ist. Er kann Seiten und Konten sperren oder löschen, Speicherplatz ändern, weitere Admins ernennen und einen Link für ein neues Passwort erzeugen. Passwörter sieht auch er nicht.
+
+Du bist verantwortlich für das, was unter deiner Adresse online steht. Lade nur Leute ein, die du kennst, und sperre, was nicht dorthin gehört.
 
 ## Was es kann
 
@@ -54,15 +67,15 @@ Mit [Node.js](https://nodejs.org) ab Version 22.13: `node src/node.js`, dann <ht
 
 ## Eigene Domain für eine Seite
 
-1. Im Panel bei der Seite unter Einstellungen → Eigene Domain eintragen.
+1. Als Admin bei der Seite unter Einstellungen → Eigene Domain eintragen.
 2. Die Domain auf Reinwurf zeigen lassen:
-   - Cloudflare: Die Domain muss in deinem Cloudflare-Konto liegen. Beim Worker unter Settings → Domains & Routes → Add → Custom Domain eintragen.
+   - Cloudflare: Die Domain muss in deinem Cloudflare-Konto liegen. Beim Worker `reinwurf` unter Settings → Domains & Routes → Add → Custom Domain eintragen.
    - Eigener Server: DNS-Eintrag vom Typ A auf die IP des Servers.
 
 ## Gut zu wissen
 
-- **Wirf nur Dateien rein, denen du vertraust.** Unter `workers.dev` teilen sich Panel und Seiten eine Adresse. Deine Anmeldung gilt deshalb nur im jeweiligen Tab und deine Seiten öffnen sich in einem neuen. Tipp die Adresse einer fremden Seite nicht in den Tab, in dem du angemeldet bist. Mit eigenen Adressen pro Seite (Weg 2) entfällt das.
-- Aus demselben Grund teilen sich alle Seiten unter `workers.dev` den Browser-Speicher (`localStorage`). In der Vorschau im Panel ist er gesperrt, unter dem richtigen Link geht er.
+- Bei Cloudflare liegen alle Seiten unter einer gemeinsamen Adresse und teilen sich den Browser-Speicher (`localStorage`). Eine Seite könnte also lesen, was eine andere dort ablegt, und nach dem Entsperren auch passwortgeschützte Seiten im selben Browser. Für wirklich Vertrauliches nimm Weg 2, dort hat jede Seite ihre eigene Adresse.
+- Beim Ausprobieren auf dem eigenen Rechner sind Panel und Seiten nicht getrennt. Lade so keine anderen Leute ein.
 - Es laufen fertige Websites, also HTML, CSS und JavaScript im Browser. PHP, Datenbanken und eigene Server-Programme laufen nicht.
 - Wer Namen oder E-Mails per Formular sammelt, braucht in der Regel eine Datenschutzerklärung und ein Impressum.
 - Sicherung auf dem eigenen Server: den Datenspeicher `daten` kopieren, während Reinwurf gestoppt ist.
@@ -77,7 +90,8 @@ Mit [Node.js](https://nodejs.org) ab Version 22.13: `node src/node.js`, dann <ht
 | `src/zustellung.js` | liefert Seiten aus, Passwortschutz, Formulare |
 | `src/api.js` | Schnittstelle für das Panel |
 | `src/speicher.js` | alle Daten in SQLite |
-| `src/worker.js`, `src/node.js` | Start bei Cloudflare oder auf eigenem Server |
+| `src/worker.js`, `src/seiten-worker.js` | Start bei Cloudflare: Panel und Seiten |
+| `src/node.js` | Start auf eigenem Server |
 | `public/_panel/` | die Oberfläche, ohne Framework und ohne Bauschritt |
 
-Eingebunden sind [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) und die Schrift [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (OFL).
+Eingebunden sind [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) und die Schriften [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) und [Unbounded](https://github.com/w3f/unbounded) (beide OFL).
