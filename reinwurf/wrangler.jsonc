@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "reinwurf",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Das Panel. Jede Anfrage läuft zuerst durch das Programm, weil unter
+  // einer eigenen Domain auf "/" eine Seite liegt und nicht das Panel.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [{ "name": "REINWURF", "class_name": "Reinwurf" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Reinwurf"] }],
+  "observability": { "enabled": true }
+}

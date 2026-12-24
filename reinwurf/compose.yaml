@@ -1,0 +1,22 @@
+# Eigener Server: Reinwurf plus Caddy, das die https-Zertifikate selbst besorgt.
+# Vorher eine Datei .env anlegen, siehe LIESMICH.md.
+services:
+  reinwurf:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORT: ${ADMIN_PASSWORT:?Bitte ADMIN_PASSWORT in .env eintragen}
+      SEITEN_DOMAIN: ${SEITEN_DOMAIN:?Bitte SEITEN_DOMAIN in .env eintragen}
+      HINTER_PROXY: "ja"
+    volumes: [daten:/daten]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - zertifikate:/data
+    depends_on: [reinwurf]
+volumes:
+  daten:
+  zertifikate:

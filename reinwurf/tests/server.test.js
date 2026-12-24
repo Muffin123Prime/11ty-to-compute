@@ -1,0 +1,266 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { App } from "../src/app.js";
+import { datenbank, panelDateien, starten } from "../src/node.js";
+
+const PW = "sehr-geheim-123";
+const neueApp = (extra = {}) =>
+  new App({ db: datenbank(":memory:"), dateien: panelDateien(), passwort: PW, maxDatei: 5 * 1024 * 1024, ...extra });
+
+function werkbank(app, ort = "http://host.test") {
+  let schluessel = "";
+  const holen = (weg, o = {}) =>
+    app.bearbeiten(new Request(weg.startsWith("http") ? weg : ort + weg, { ...o, headers: { "user-agent": "Mozilla/5.0", ...o.headers } }), o.ip ?? "1.1.1.1");
+  const api = async (weg, method = "GET", daten) => {
+    const r = await holen(`/_api/${weg}`, { method, headers: { authorization: `Bearer ${schluessel}` }, body: daten && JSON.stringify(daten) });
+    return { status: r.status, daten: await r.json() };
+  };
+  const inhalt = async (d) =>
+    (await (await holen("/_api/inhalte", { method: "POST", headers: { authorization: `Bearer ${schluessel}` }, body: d })).json()).hash;
+  const packen = (o) => Promise.all(Object.entries(o).map(async ([pfad, d]) => ({ pfad, hash: await inhalt(d) })));
+  return {
+    holen, api, inhalt, packen,
+    async anmelden() {
+      schluessel = (await api("anmelden", "POST", { passwort: PW })).daten.schluessel;
+      assert.ok(schluessel);
+    },
+    seite: async (name, o) => (await api("seiten", "POST", { name, dateien: await packen(o) })).daten,
+  };
+}
+const fertig = async (extra, ort) => {
+  const app = neueApp(extra);
+  const w = werkbank(app, ort);
+  await w.anmelden();
+  return { app, ...w };
+};
+
+test("Datei rein, Website da, ohne Zusätze im HTML", async () => {
+  const w = await fertig();
+  const s = await w.seite("Mein Café!", { "index.html": "<h1>Hallo</h1>" });
+  assert.equal(s.name, "mein-cafe");
+  assert.equal(s.url, "http://host.test/mein-cafe/");
+  const r = await w.holen("/mein-cafe/");
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type"), /text\/html/);
+  assert.equal(await r.text(), "<h1>Hallo</h1>");
+  assert.equal((await w.holen("/mein-cafe")).headers.get("location"), "/mein-cafe/");
+  assert.equal((await w.seite("Mein Café", { "index.html": "x" })).name, "mein-cafe-2");
+  assert.match((await w.seite("", { "index.html": "x" })).name, /^[a-z]+-[a-z]+-\d+$/);
+});
+
+test("Ohne Anmeldung geht nichts", async () => {
+  const w = werkbank(neueApp());
+  for (const [m, weg] of [["GET", "seiten"], ["POST", "seiten"], ["POST", "inhalte"], ["DELETE", "seiten/1"], ["GET", "seiten/1/nachrichten"]])
+    assert.equal((await w.api(weg, m)).status, 401, weg);
+  const gefaelscht = await w.holen("/_api/seiten", { headers: { authorization: `Bearer ${Date.now() + 1e9}.${"a".repeat(64)}` } });
+  assert.equal(gefaelscht.status, 401);
+  assert.equal((await w.api("anmelden", "POST", { passwort: "falsch" })).status, 401);
+});
+
+test("Anmelden wird nach 10 Fehlversuchen gebremst, auch bei gleichzeitigen", async () => {
+  const w = werkbank(neueApp());
+  const alle = await Promise.all(Array.from({ length: 30 }, () => w.api("anmelden", "POST", { passwort: "falsch" })));
+  assert.equal(alle.filter((r) => r.status === 401).length, 10);
+  assert.equal((await w.api("anmelden", "POST", { passwort: PW })).status, 429);
+});
+
+test("Schwaches oder fehlendes Admin-Passwort sperrt alles", async () => {
+  for (const passwort of [undefined, "bitte-aendern", "kurz"]) {
+    const w = werkbank(neueApp({ passwort }));
+    assert.ok((await w.api("status")).daten.problem);
+    assert.equal((await w.api("anmelden", "POST", { passwort: passwort ?? "" })).status, 503);
+  }
+});
+
+test("Unterseiten, 404 und Einzelseiten-App", async () => {
+  const w = await fertig();
+  const s = await w.seite("a", { "index.html": "start", "info.html": "info", "blog/index.html": "blog", "404.html": "weg" });
+  const t = async (weg) => { const r = await w.holen(weg); return [r.status, await r.text()]; };
+  assert.deepEqual(await t("/a/info"), [200, "info"]);
+  assert.equal((await w.holen("/a/blog")).headers.get("location"), "/a/blog/");
+  assert.deepEqual(await t("/a/blog/"), [200, "blog"]);
+  assert.deepEqual(await t("/a/quatsch"), [404, "weg"]);
+  await w.api(`seiten/${s.id}`, "PATCH", { spa: true });
+  assert.deepEqual(await t("/a/quatsch"), [200, "start"]);
+  assert.deepEqual(await t("/a/fehlt.png"), [404, "weg"]);
+});
+
+test("Verweise mit führendem Schrägstrich finden trotzdem ihre Dateien", async () => {
+  const w = await fertig();
+  await w.seite("a", { "index.html": `<a href="/">x</a><img src='/b.png'><script src="//cdn.test/x.js"></script><a href="/a/ok">`, "b.png": "bild" });
+  assert.equal(await (await w.holen("/a/")).text(), `<a href="/a/">x</a><img src='/a/b.png'><script src="//cdn.test/x.js"></script><a href="/a/ok">`);
+  const r = await w.holen("/b.png?v=1", { headers: { referer: "http://host.test/a/" } });
+  assert.deepEqual([r.status, r.headers.get("location")], [307, "/a/b.png?v=1"]);
+  assert.equal((await w.holen("/b.png")).status, 404);
+  assert.equal((await w.holen("/b.png", { headers: { referer: "http://boese.test/a/" } })).status, 404);
+});
+
+test("Große Dateien bleiben Byte für Byte gleich, Teilstücke stimmen", async () => {
+  const w = await fertig();
+  const gross = new Uint8Array(3.5 * 1024 * 1024).map((_, i) => (i * 7 + (i >> 11)) & 255);
+  await w.seite("v", { "film.mp4": gross, "leer.txt": "" });
+  const ganz = new Uint8Array(await (await w.holen("/v/film.mp4")).arrayBuffer());
+  assert.ok(Buffer.from(ganz).equals(Buffer.from(gross)));
+  const stueck = async (range) => {
+    const r = await w.holen("/v/film.mp4", { headers: { range } });
+    return [r.status, r.headers.get("content-range"), Buffer.from(await r.arrayBuffer())];
+  };
+  const n = gross.length;
+  let [st, cr, b] = await stueck("bytes=1048570-1048590"); // über eine Stückgrenze hinweg
+  assert.deepEqual([st, cr], [206, `bytes 1048570-1048590/${n}`]);
+  assert.ok(b.equals(Buffer.from(gross.subarray(1048570, 1048591))));
+  [st, cr, b] = await stueck("bytes=-5");
+  assert.ok(st === 206 && b.equals(Buffer.from(gross.subarray(n - 5))));
+  assert.equal((await stueck(`bytes=${n}-`))[0], 416);
+  assert.equal((await (await w.holen("/v/leer.txt")).text()), "");
+  assert.equal((await w.api("inhalte", "POST", "x".repeat(6 * 1024 * 1024))).status, 413);
+});
+
+test("Browser-Zwischenspeicher: 304 bei gleichem Stand, neu nach Änderung", async () => {
+  const w = await fertig();
+  const s = await w.seite("a", { "x.css": "eins" });
+  const etag = (await w.holen("/a/x.css")).headers.get("etag");
+  assert.equal((await w.holen("/a/x.css", { headers: { "if-none-match": etag } })).status, 304);
+  await w.api(`seiten/${s.id}/versionen`, "POST", { dateien: await w.packen({ "x.css": "zwei" }) });
+  const r = await w.holen("/a/x.css", { headers: { "if-none-match": etag } });
+  assert.equal(await r.text(), "zwei");
+});
+
+test("Versionen: zurückwechseln, alte fallen weg, Speicher wird frei", async () => {
+  const { app, ...w } = await fertig();
+  const s = await w.seite("a", { "index.html": "v0" });
+  await w.api(`seiten/${s.id}/versionen`, "POST", { dateien: await w.packen({ "index.html": "v1" }), basis: s.version });
+  assert.equal((await w.api(`seiten/${s.id}/versionen`, "POST", { dateien: await w.packen({ "index.html": "z" }), basis: s.version })).status, 409);
+  await w.api(`seiten/${s.id}/live`, "POST", { version: s.version });
+  assert.equal(await (await w.holen("/a/")).text(), "v0");
+  const b = await w.seite("b", { "index.html": "b" });
+  assert.equal((await w.api(`seiten/${s.id}/live`, "POST", { version: b.version })).status, 404);
+  for (let i = 2; i < 25; i++) await w.api(`seiten/${s.id}/versionen`, "POST", { dateien: await w.packen({ "index.html": `v${i}` }) });
+  assert.equal((await w.api(`seiten/${s.id}`)).daten.versionen.length, 20);
+  app.speicher.db.alle(`UPDATE inhalte SET erstellt=0`);
+  await w.api(`seiten/${s.id}`, "DELETE");
+  assert.deepEqual(app.speicher.db.alle(`SELECT COUNT(*) AS n FROM brocken`)[0].n, 1);
+  assert.equal(await (await w.holen("/b/")).text(), "b");
+  assert.equal((await w.holen("/a/")).status, 404);
+});
+
+test("Seitenpasswort schützt jede Datei und jedes Formular", async () => {
+  const w = await fertig();
+  const s = await w.seite("a", { "index.html": "geheim", "bild.png": "geheim" });
+  const p = await w.api(`seiten/${s.id}`, "PATCH", { passwort: "oma-inge" });
+  assert.equal(p.daten.geschuetzt, true);
+  assert.ok(!JSON.stringify(p.daten).includes("oma-inge"));
+  for (const d of ["", "bild.png", "index.html"]) {
+    const r = await w.holen(`/a/${d}`);
+    assert.equal(r.status, 401);
+    assert.doesNotMatch(await r.text(), /geheim/);
+  }
+  assert.equal((await w.holen("/a/_formular", { method: "POST", body: new URLSearchParams({ x: "1" }) })).status, 401);
+  const auf = (passwort, zurueck = "bild.png") => w.holen("/a/_zugang", { method: "POST", body: new URLSearchParams({ passwort, zurueck }) });
+  assert.equal((await auf("opa")).status, 401);
+  const r = await auf("oma-inge");
+  assert.deepEqual([r.status, r.headers.get("location")], [303, "/a/bild.png"]);
+  assert.match(r.headers.get("set-cookie"), /HttpOnly; SameSite=Lax/);
+  assert.equal((await auf("oma-inge", "//boese.test")).headers.get("location"), "/a/boese.test");
+  const cookie = r.headers.get("set-cookie").split(";")[0];
+  const offen = await w.holen("/a/", { headers: { cookie } });
+  assert.equal(await offen.text(), "geheim");
+  assert.match(offen.headers.get("cache-control"), /private/);
+  await w.api(`seiten/${s.id}`, "PATCH", { passwort: "neu" });
+  assert.equal((await w.holen("/a/", { headers: { cookie } })).status, 401);
+});
+
+test("Pause und Ablaufdatum nehmen die Seite offline", async () => {
+  const w = await fertig();
+  const s = await w.seite("a", { "index.html": "x" });
+  for (const [k, aus, an] of [["pause", true, false], ["ablauf", Date.now() - 1, null]]) {
+    await w.api(`seiten/${s.id}`, "PATCH", { [k]: aus });
+    assert.equal((await w.holen("/a/")).status, 410);
+    await w.api(`seiten/${s.id}`, "PATCH", { [k]: an });
+    assert.equal((await w.holen("/a/")).status, 200);
+  }
+});
+
+test("Formulare landen im Postfach, Bots und Umleitungen nicht", async () => {
+  const w = await fertig();
+  const s = await w.seite("a", { "index.html": "x" });
+  const senden = (o, ip) => w.holen("/a/_formular", { method: "POST", body: new URLSearchParams(o), ip });
+  assert.equal((await senden({ Name: "Mia <b>", _weiter: "danke.html" })).headers.get("location"), "/a/danke.html");
+  assert.equal((await senden({ Name: "Ben", _weiter: "//boese.test" })).status, 200);
+  await senden({ Name: "Bot", _honig: "x" });
+  const fd = new FormData();
+  fd.append("Name", "Cem"); fd.append("Tag", "Sa"); fd.append("Tag", "So");
+  await w.holen("/a/_formular", { method: "POST", body: fd });
+  const { daten } = await w.api(`seiten/${s.id}/nachrichten`);
+  assert.deepEqual(daten.map((n) => n.felder), [{ Name: "Cem", Tag: "Sa, So" }, { Name: "Ben" }, { Name: "Mia <b>" }]);
+  await w.api(`seiten/${s.id}/gelesen`, "POST");
+  assert.equal((await w.api("seiten")).daten.seiten[0].neu, 0);
+  let letzter;
+  for (let i = 0; i < 11; i++) letzter = await senden({ a: "1" }, "9.9.9.9");
+  assert.equal(letzter.status, 429);
+});
+
+test("Aufrufe: zählt Seiten, aber keine Bilder, Bots und Vorschauen", async () => {
+  const w = await fertig();
+  const s = await w.seite("a", { "index.html": "x", "info.html": "y", "b.png": "z" });
+  for (const weg of ["/a/", "/a/", "/a/info", "/a/b.png", "/a/?_vorschau=1"]) await w.holen(weg);
+  await w.holen("/a/", { headers: { "user-agent": "Googlebot/2.1" } });
+  const { statistik: st } = (await w.api(`seiten/${s.id}`)).daten;
+  assert.equal(st.gesamt, 3);
+  assert.equal(st.verlauf.length, 30);
+  assert.equal(new Set(st.verlauf.map((t) => t.tag)).size, 30);
+  assert.equal(st.verlauf.at(-1).anzahl, 3);
+  assert.deepEqual(st.beliebt, [{ pfad: "/", anzahl: 2 }, { pfad: "/info.html", anzahl: 1 }]);
+});
+
+test("Ungültige Eingaben werden abgelehnt", async () => {
+  const w = await fertig();
+  const hash = await w.inhalt("x");
+  for (const pfad of ["../a", "a/../b", "a//b", "", "a/", "a\u0000b"])
+    assert.equal((await w.api("seiten", "POST", { dateien: [{ pfad, hash }] })).status, 400, JSON.stringify(pfad));
+  assert.equal((await w.api("seiten", "POST", { dateien: [{ pfad: "a", hash: "f".repeat(64) }] })).status, 409);
+  assert.equal((await w.api("seiten", "POST", { dateien: [{ pfad: "a", hash }, { pfad: "a", hash }] })).status, 400);
+  assert.equal((await w.api("seiten")).daten.seiten.length, 0);
+  const s = await w.seite("a", { "index.html": "x" });
+  await w.seite("b", { "index.html": "x" });
+  for (const [k, st] of [[{ name: "b" }, 409], [{ name: "Ä" }, 400], [{ name: "www" }, 400], [{ domain: "host.test" }, 400], [{ domain: "quatsch" }, 400], [{ ablauf: "x" }, 400]])
+    assert.equal((await w.api(`seiten/${s.id}`, "PATCH", k)).status, st, JSON.stringify(k));
+  assert.equal((await w.holen("/a/%E0%A4%A")).status, 404);
+});
+
+test("Eigene Adressen: name.domain und ganz eigene Domain", async () => {
+  const w = await fertig({ seitenDomain: "seiten.test" }, "https://seiten.test");
+  const s = await w.seite("a", { "index.html": `<img src="/b.png">`, "b.png": "bild" });
+  assert.equal(s.url, "https://a.seiten.test/");
+  assert.equal(await (await w.holen("https://a.seiten.test/")).text(), `<img src="/b.png">`);
+  assert.equal(await (await w.holen("https://a.seiten.test/b.png")).text(), "bild");
+  assert.equal((await w.holen("https://seiten.test/a/b.png")).headers.get("location"), "https://a.seiten.test/b.png");
+  assert.equal((await w.holen("https://a.seiten.test/_api/status")).status, 404, "Panel nicht auf fremden Adressen");
+  await w.api(`seiten/${s.id}`, "PATCH", { domain: "https://Laden.test/" });
+  assert.match(await (await w.holen("https://laden.test/")).text(), /b\.png/);
+  const tls = async (d) => (await w.holen(`/_api/tls?domain=${d}`)).status;
+  assert.deepEqual(await Promise.all(["seiten.test", "a.seiten.test", "laden.test", "x.seiten.test", "boese.test"].map(tls)), [200, 200, 200, 404, 404]);
+});
+
+test("Panel kommt mit strengen Schutz-Kopfzeilen", async () => {
+  const w = werkbank(neueApp());
+  const r = await w.holen("/");
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.equal((await w.holen("/_panel/panel.js")).status, 200);
+  assert.equal((await w.holen("/_panel/%2e%2e/%2e%2e/package.json")).status, 404);
+});
+
+test("Läuft als echter Webserver", async (t) => {
+  const app = neueApp();
+  const server = await starten({ app, port: 0 });
+  t.after(() => server.close());
+  const ort = `http://localhost:${server.address().port}`;
+  const s = await (await fetch(`${ort}/_api/anmelden`, { method: "POST", body: JSON.stringify({ passwort: PW }) })).json();
+  const auth = { authorization: `Bearer ${s.schluessel}` };
+  const { hash } = await (await fetch(`${ort}/_api/inhalte`, { method: "POST", headers: auth, body: "<b>hi</b>" })).json();
+  const seite = await (await fetch(`${ort}/_api/seiten`, { method: "POST", headers: auth, body: JSON.stringify({ name: "x", dateien: [{ pfad: "index.html", hash }] }) })).json();
+  assert.equal(seite.url, `${ort}/x/`);
+  assert.equal(await (await fetch(seite.url)).text(), "<b>hi</b>");
+  assert.equal((await fetch(seite.url, { method: "HEAD" })).status, 200);
+});

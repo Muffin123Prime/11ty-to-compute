@@ -1,0 +1,13 @@
+{
+	# Zertifikate nur für Adressen holen, die Reinwurf wirklich kennt.
+	on_demand_tls {
+		ask http://reinwurf:3000/_api/tls
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy reinwurf:3000
+}
