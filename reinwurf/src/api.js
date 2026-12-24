@@ -21,8 +21,11 @@ export async function api({ app, request, url, ip }) {
   const weg = url.pathname.slice("/_api/".length);
   const m = request.method;
 
-  if (weg === "status" && m === "GET")
-    return json({ problem: passwortProblem(passwort), getrennt: app.getrennt, maxDatei: app.maxDatei });
+  if (weg === "status" && m === "GET") {
+    const problem = passwortProblem(passwort);
+    if (!problem) await adminEinrichten(app);
+    return json({ problem, getrennt: app.getrennt, maxDatei: app.maxDatei, offen: istOffen(speicher), adminLink: !!speicher.einstellung("adminlink") });
+  }
 
   // Fragt der Webserver Caddy, bevor er ein Zertifikat für eine Adresse holt.
   if (weg === "tls" && m === "GET")
@@ -45,14 +48,27 @@ export async function api({ app, request, url, ip }) {
     return json({ schluessel: await sitzung(app, n) });
   }
 
-  // Einladungslink: Wer ihn hat, darf ein Konto anlegen.
+  // Geheimer Link: Wer ihn öffnet, ist ohne Passwort als Admin angemeldet.
+  if (weg === "adminlink" && m === "POST") {
+    const bremse = `adminlink:${ip}`;
+    if (speicher.gebremst(bremse, 10)) throw new Fehler(429, "Zu viele Versuche. Bitte in 15 Minuten nochmal.");
+    speicher.bremsen(bremse);
+    const { code } = await koerper(request);
+    const soll = speicher.einstellung("adminlink");
+    if (!soll || !(await gleich(await hmac(speicher.geheimnis, `adminlink:${code}`), soll)))
+      throw new Fehler(403, "Dieser Admin-Link gilt nicht mehr.");
+    speicher.bremseLoesen(bremse);
+    return json({ schluessel: await sitzung(app, speicher.nutzer(1)) });
+  }
+
+  // Ist die Registrierung offen, darf jeder ein Konto anlegen, sonst nur mit Einladungslink.
   if (weg === "registrieren" && m === "POST") {
     const bremse = `registrieren:${ip}`;
     if (speicher.gebremst(bremse, 30)) throw new Fehler(429, "Zu viele Versuche. Bitte in einer Stunde nochmal.");
     speicher.bremsen(bremse, 60);
     const k = await koerper(request);
     const code = speicher.einstellung("einladung");
-    if (!code || !(await gleich(k.code, code))) throw new Fehler(403, "Dieser Einladungslink gilt nicht mehr. Frag nach einem neuen.");
+    if (!istOffen(speicher) && (!code || !(await gleich(k.code, code)))) throw new Fehler(403, "Ein neues Konto geht gerade nur mit gültigem Einladungslink. Frag den Admin.");
     if (k.nurPruefen) return json({ ok: true });
     if (speicher.nutzerZahl() >= NUTZER_MAX) throw new Fehler(403, "Es sind schon zu viele Leute angemeldet.");
     const name = nutzernamePruefen(speicher, k.name);
@@ -288,10 +304,10 @@ function darstellen(app, url, s) {
   return {
     id: s.id, name: s.name, domain: s.domain, version: s.version, url: app.adresse(url, s),
     vorschau: app.grundadresse(url, s),
-    besitzer: { id: s.nutzer, name: s.besitzer }, sperre: !!(s.sperre || s.besitzer_gesperrt),
+    besitzer: { id: s.nutzer, name: s.besitzer, gesperrt: !!s.besitzer_gesperrt }, sperre: !!(s.sperre || s.besitzer_gesperrt),
     geschuetzt: !!s.passwort, pause: !!s.pause, spa: !!s.spa, ablauf: s.ablauf, online: online(s),
     erstellt: s.erstellt, geaendert: s.geaendert,
-    ...("woche" in s && { woche: s.woche, neu: s.neu, dateien: s.dateien, bytes: s.bytes }),
+    ...("woche" in s && { woche: s.woche, aufrufe: s.aufrufe, anfragen: s.anfragen, neu: s.neu, dateien: s.dateien, bytes: s.bytes }),
   };
 }
 
@@ -312,6 +328,7 @@ function detail(app, url, id) {
 // Konto 1 ist der Admin. Sein Startpasswort kommt aus ADMIN_PASSWORT, danach legt er
 // ein eigenes fest. Ändert jemand ADMIN_PASSWORT, gilt wieder dieses: der Notausgang,
 // falls der Admin sein Passwort vergisst.
+const istOffen = (speicher) => speicher.einstellung("registrierung") !== "zu";
 async function adminEinrichten(app) {
   if (app.adminBereit) return;
   const { speicher, passwort } = app;
@@ -319,6 +336,12 @@ async function adminEinrichten(app) {
   if (!speicher.nutzer(1)) speicher.nutzerAnlegen("admin", null, 1);
   else if (speicher.einstellung("startpasswort") !== marke) speicher.nutzerAendern(1, { passwort: null, gesperrt: 0, admin: 1 });
   speicher.einstellung("startpasswort", marke);
+  // Ebenso ADMIN_LINK: Ein neuer Wert ersetzt den Link, auch einen im Panel erzeugten.
+  if (app.adminLink?.length >= 32) {
+    const m = await hmac(speicher.geheimnis, `adminlink:${app.adminLink}`);
+    if (speicher.einstellung("adminlink-start") !== m) speicher.einstellung("adminlink", m);
+    speicher.einstellung("adminlink-start", m);
+  }
   app.adminBereit = true;
 }
 
@@ -331,8 +354,9 @@ async function kontoPasswortStimmt(app, n, eingabe) {
   return !!n && stimmt;
 }
 
+// Ein neues Passwort meldet überall ab, beim Admin auch ein neuer Admin-Link.
 const unterschreiben = (app, n, bis) =>
-  hmac(app.speicher.geheimnis, `sitzung:${n.id}:${bis}:${n.passwort ?? app.passwort}`); // neues Passwort meldet überall ab
+  hmac(app.speicher.geheimnis, `sitzung:${n.id}:${bis}:${n.passwort ?? app.passwort}${n.id === 1 ? `:${app.speicher.einstellung("adminlink")}` : ""}`);
 async function sitzung(app, n) {
   const bis = Date.now() + 30 * TAG;
   return `${n.id}.${bis}.${await unterschreiben(app, n, bis)}`;
@@ -370,11 +394,24 @@ async function admin({ app, request, weg, m, ich }) {
       nutzer: speicher.nutzerListe().map((n) => ({ ...n, admin: !!n.admin, gesperrt: !!n.gesperrt, limit: n.limit_mb * 1e6 })),
       aktivitaet: speicher.aktivitaet(),
       statistik: speicher.statistik(null),
+      anfragen: speicher.anfragenStatistik(),
+      offen: istOffen(speicher),
       belegt: speicher.belegt(),
       einladung: speicher.einstellung("einladung"),
       getrennt: app.getrennt,
     });
 
+  if (weg === "nachrichten" && m === "GET") return json(speicher.alleNachrichten());
+  if (weg === "registrierung" && m === "POST") {
+    speicher.einstellung("registrierung", (await koerper(request)).offen ? null : "zu");
+    return json({ ok: true });
+  }
+  if (weg === "adminlink" && m === "POST") {
+    if (ich.id !== 1) throw new Fehler(403, "Das darf nur der Haupt-Admin.");
+    const code = zufall(32);
+    speicher.einstellung("adminlink", await hmac(speicher.geheimnis, `adminlink:${code}`));
+    return json({ code, schluessel: await sitzung(app, ich) });
+  }
   if (weg === "einladung" && m === "POST") {
     const code = zufall(12);
     speicher.einstellung("einladung", code);

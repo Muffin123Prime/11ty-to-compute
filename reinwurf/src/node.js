@@ -106,6 +106,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const db = datenbank(join(daten, "reinwurf.db"));
   const app = new App({
     db, passwort,
+    adminLink: process.env.ADMIN_LINK,
     dateien: panelDateien(),
     seitenDomain: process.env.SEITEN_DOMAIN,
     seitenWorker: process.env.SEITEN_WORKER,

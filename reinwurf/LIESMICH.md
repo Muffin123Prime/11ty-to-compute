@@ -15,11 +15,14 @@ npm install
 npx wrangler login
 npm run deploy
 npx wrangler secret put ADMIN_PASSWORT
+npx wrangler secret put ADMIN_LINK
 ```
 
 Danach gibt es zwei Adressen: `https://reinwurf.DEIN-NAME.workers.dev` für euch zum Anmelden und `https://seiten.DEIN-NAME.workers.dev/seitenname/` für die Websites. Die Trennung ist wichtig: So kann keine hochgeladene Seite an eure Konten.
 
 Beim ersten Anmelden heißt der Admin `admin`, das Passwort ist `ADMIN_PASSWORT`. Reinwurf fragt dann gleich nach einem eigenen Namen und Passwort.
+
+**Admin-Link:** `ADMIN_LINK` ist ein langer Zufallswert aus Buchstaben und Zahlen (mindestens 32 Zeichen). Damit öffnet `https://reinwurf.DEIN-NAME.workers.dev/#/chef/DEIN-ADMIN-LINK` den Admin-Bereich ohne Passwort. Wer den Link hat, darf alles, also gib ihn niemandem. Einen neuen machst du unter Admin → Überblick, der alte gilt dann nicht mehr. Wer das nicht will, lässt `ADMIN_LINK` weg.
 
 **Admin-Passwort vergessen?** `ADMIN_PASSWORT` auf einen neuen Wert setzen (im Terminal wie oben oder im Cloudflare-Dashboard unter Settings → Variables and Secrets). Damit kommt der Admin wieder rein.
 
@@ -45,12 +48,12 @@ Mit [Node.js](https://nodejs.org) ab Version 22.13: `node src/node.js`, dann <ht
 
 ## Leute dazuholen
 
-Der Admin macht unter Admin → Überblick einen Einladungslink und verschickt ihn. Jeder legt sich damit selbst ein Konto an. Den Link kann er jederzeit austauschen oder ausschalten.
+Schick ihnen einfach die Adresse. Dort legt sich jeder selbst ein Konto an. Willst du das nicht, schließt du unter Admin → Überblick die Registrierung. Dann kommen neue Leute nur noch mit einem Einladungslink dazu, den du dort machst.
 
 - **Nutzer** sehen und ändern nur ihre eigenen Seiten. Jeder hat 100 MB Platz.
-- **Der Admin** sieht alle Leute, alle Seiten, alle Nachrichten und was zuletzt passiert ist. Er kann Seiten und Konten sperren oder löschen, Speicherplatz ändern, weitere Admins ernennen und einen Link für ein neues Passwort erzeugen. Passwörter sieht auch er nicht.
+- **Der Admin** sieht alle Leute, alle Seiten, alle Nachrichten und was zuletzt passiert ist. Er sieht auch, wie oft jede Seite angefragt wurde. Er kann Seiten und Konten sperren oder löschen, Speicherplatz ändern, weitere Admins ernennen und einen Link für ein neues Passwort erzeugen. Passwörter sieht auch er nicht.
 
-Du bist verantwortlich für das, was unter deiner Adresse online steht. Lade nur Leute ein, die du kennst, und sperre, was nicht dorthin gehört.
+Du bist verantwortlich für das, was unter deiner Adresse online steht. Bei offener Registrierung kann jeder etwas hochladen: Schau regelmäßig in den Admin-Bereich und nimm runter, was nicht dorthin gehört.
 
 ## Was es kann
 

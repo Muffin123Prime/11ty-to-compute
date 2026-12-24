@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     environment:
       ADMIN_PASSWORT: ${ADMIN_PASSWORT:?Bitte ADMIN_PASSWORT in .env eintragen}
+      ADMIN_LINK: ${ADMIN_LINK:-}
       SEITEN_DOMAIN: ${SEITEN_DOMAIN:?Bitte SEITEN_DOMAIN in .env eintragen}
       HINTER_PROXY: "ja"
     volumes: [daten:/daten]

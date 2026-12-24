@@ -1,7 +1,7 @@
-// Die Bühne: kleine bunte Websites kreisen um die Mitte. Zieht man eine Datei
+// Die Bühne: kleine Websites in Schwarz-Weiß kreisen um die Mitte. Zieht man eine Datei
 // heran, werden sie angesaugt, beim Hochladen verschwinden sie im Strudel.
-export const FARBEN = ["#ffd23f", "#ff6b57", "#3fe0b5", "#5eb1ff", "#ff8fcb", "#f3f4ff"];
-const TINTE = "#0c1030";
+const FARBEN = ["#ffffff", "#000000", "#cfcfcf", "#ffffff", "#5c5c5c", "#8f8f8f"];
+const tinte = (farbe) => (farbe === "#000000" || farbe === "#5c5c5c" ? "#ffffff" : "#000000");
 const ruhig = matchMedia("(prefers-reduced-motion: reduce)");
 
 function blatt(c, b, h, farbe, art) {
@@ -9,7 +9,9 @@ function blatt(c, b, h, farbe, art) {
   c.beginPath();
   c.roundRect(-b / 2, -h / 2, b, h, b * 0.09);
   c.fill();
-  c.fillStyle = TINTE;
+  c.lineWidth = Math.max(1, b / 50);
+  c.strokeStyle = c.fillStyle = tinte(farbe);
+  c.stroke();
   const u = b / 16;
   for (let i = 0; i < 3; i++) {
     c.beginPath();

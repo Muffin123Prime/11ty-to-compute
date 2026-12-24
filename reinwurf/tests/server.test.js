@@ -267,6 +267,7 @@ test("Läuft als echter Webserver", async (t) => {
 
 async function mitNutzern(...namen) {
   const w = await fertig();
+  await w.api("admin/registrierung", "POST", { offen: false });
   const code = (await w.api("admin/einladung", "POST")).daten.einladung;
   const leute = [];
   for (const name of namen) {
@@ -293,6 +294,59 @@ test("Einladung: nur mit gültigem Link, Namen sind eindeutig", async () => {
   await w.api("admin/einladung", "DELETE");
   assert.equal(await neu({}), 403);
   assert.equal((await w.api("admin/uebersicht")).daten.nutzer.length, 2);
+});
+
+test("Offene Registrierung: jeder kann ein Konto anlegen, der Admin kann sie schließen", async () => {
+  const w = await fertig();
+  const neu = (name) => werkbank(w.app).api("registrieren", "POST", { name, passwort: "12345678" });
+  assert.equal((await w.api("status")).daten.offen, true);
+  const r = await neu("Mia");
+  assert.equal(r.status, 201);
+  const mia = werkbank(w.app);
+  mia.setzen(r.daten.schluessel);
+  assert.equal((await mia.api("ich")).daten.admin, false);
+  assert.equal((await mia.api("admin/registrierung", "POST", { offen: false })).status, 403);
+  await w.api("admin/registrierung", "POST", { offen: false });
+  assert.equal((await w.api("status")).daten.offen, false);
+  assert.equal((await neu("Ben")).status, 403);
+});
+
+test("Admin-Link: ohne Passwort hinein, erneuern macht alten Link und alte Sitzungen ungültig", async () => {
+  const LINK = "L".repeat(43);
+  const app = neueApp({ adminLink: LINK });
+  const w = werkbank(app);
+  const auf = (code, a = app) => werkbank(a).api("adminlink", "POST", { code });
+  for (const falsch of ["falsch", "", undefined, null]) assert.equal((await auf(falsch)).status, 403);
+  const r = await auf(LINK);
+  assert.equal(r.status, 200);
+  w.setzen(r.daten.schluessel);
+  assert.equal((await w.api("ich")).daten.admin, true);
+  const neu = (await w.api("admin/adminlink", "POST")).daten;
+  assert.equal((await w.api("ich")).status, 401);
+  assert.equal((await auf(LINK)).status, 403);
+  assert.equal((await auf(neu.code)).status, 200);
+  w.setzen(neu.schluessel);
+  assert.equal((await w.api("ich")).status, 200);
+  const wieder = (adminLink) => new App({ db: app.speicher.db, dateien: panelDateien(), passwort: PW, adminLink, maxDatei: 1e6 });
+  assert.equal((await auf(neu.code, wieder(LINK))).status, 200, "Neustart ändert nichts");
+  assert.equal((await auf("N".repeat(43), wieder("N".repeat(43)))).status, 200);
+  assert.equal((await werkbank(neueApp()).api("adminlink", "POST", { code: "null" })).status, 403, "ohne Link kein Zugang");
+  for (let i = 0; i < 10; i++) await auf("falsch");
+  assert.equal((await auf(LINK)).status, 429);
+});
+
+test("Admin sieht alle Anfragen und alle Nachrichten", async () => {
+  const [w, , mia] = await mitNutzern("Mia");
+  const s = await mia.seite("mias", { "index.html": "x", "b.png": "z" });
+  for (const weg of ["/mias/", "/mias/b.png", "/mias/fehlt", "/mias/?_vorschau=1"]) await w.holen(weg);
+  await w.holen("/mias/_formular", { method: "POST", body: new URLSearchParams({ Name: "Cem" }) });
+  const [z] = (await w.api("seiten?alle=1")).daten;
+  assert.deepEqual([z.anfragen, z.aufrufe], [4, 1]);
+  const { anfragen } = (await w.api("admin/uebersicht")).daten;
+  assert.deepEqual([anfragen.gesamt, anfragen.verlauf.at(-1).anzahl], [4, 4]);
+  const [n] = (await w.api("admin/nachrichten")).daten;
+  assert.deepEqual([n.name, n.felder, n.seite], ["mias", { Name: "Cem" }, s.id]);
+  assert.equal((await mia.api("admin/nachrichten")).status, 403);
 });
 
 test("Nutzer sehen nur eigene Seiten, der Admin sieht alle", async () => {

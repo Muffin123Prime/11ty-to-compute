@@ -4,6 +4,7 @@
 // angemeldet. Beim Ausprobieren ohne getrennte Adressen könnte eine reingeworfene
 // Seite den localStorage mitlesen. Dann kommt er nur in den sessionStorage dieses Tabs.
 const FACH = "reinwurf-schluessel";
+const BEKANNT = "reinwurf-bekannt"; // hier war schon jemand angemeldet: Anmelden statt Registrieren zeigen
 let dauerhaft = false;
 export let maxDatei = 25 * 1024 * 1024;
 export let aufAbmelden = () => {};
@@ -18,10 +19,13 @@ export async function status() {
 const fach = () => (dauerhaft ? localStorage : sessionStorage);
 export const angemeldet = () => !!fach().getItem(FACH);
 export const abmelden = () => fach().removeItem(FACH);
+export const bekannt = () => !!localStorage.getItem(BEKANNT);
 /** Anmelden, registrieren, Passwort setzen: Alle antworten mit einem neuen Schlüssel. */
 export async function sitzung(weg, daten, method = "POST") {
-  const { schluessel } = await ruf(weg, { method, daten });
-  fach().setItem(FACH, schluessel);
+  const antwort = await ruf(weg, { method, daten });
+  fach().setItem(FACH, antwort.schluessel);
+  localStorage.setItem(BEKANNT, "1");
+  return antwort;
 }
 
 const kopf = () => ({ authorization: `Bearer ${fach().getItem(FACH) ?? ""}` });

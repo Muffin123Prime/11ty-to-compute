@@ -37,6 +37,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS brocken (hash TEXT, nr INTEGER, daten BLOB NOT NULL, PRIMARY KEY (hash, nr))`,
   `CREATE TABLE IF NOT EXISTS aufrufe (
      seite INTEGER, tag TEXT, pfad TEXT, anzahl INTEGER NOT NULL, PRIMARY KEY (seite, tag, pfad)) WITHOUT ROWID`,
+  // Aufrufe zählt geöffnete Seiten von Menschen, anfragen zählt alles: Bilder, Bots, jede Datei.
+  `CREATE TABLE IF NOT EXISTS anfragen (
+     seite INTEGER, tag TEXT, anzahl INTEGER NOT NULL, PRIMARY KEY (seite, tag)) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS nachrichten (
      id INTEGER PRIMARY KEY AUTOINCREMENT, seite INTEGER NOT NULL, erstellt INTEGER NOT NULL,
      gelesen INTEGER NOT NULL DEFAULT 0, felder TEXT NOT NULL)`,
@@ -52,6 +55,7 @@ export const kennung = (name) => name.normalize("NFKC").toLowerCase();
 export class Speicher {
   constructor(db) {
     this.db = db;
+    this.offen = new Map(); // gezählte Anfragen, die noch nicht in der Datenbank stehen
     for (const s of SCHEMA) db.alle(s);
     this.geheimnis = this.eins(`SELECT wert FROM einstellungen WHERE name='geheimnis'`)?.wert;
     if (!this.geheimnis) {
@@ -200,9 +204,12 @@ export class Speicher {
   }
   /** @param nutzer Nummer des Besitzers oder null für alle Seiten */
   seiten(nutzer) {
+    this.anfragenSichern();
     return this.db.alle(
       `SELECT s.*, n.name AS besitzer, n.gesperrt AS besitzer_gesperrt, v.dateien, v.bytes,
          (SELECT COALESCE(SUM(anzahl),0) FROM aufrufe a WHERE a.seite=s.id AND a.tag>=?) AS woche,
+         (SELECT COALESCE(SUM(anzahl),0) FROM aufrufe a WHERE a.seite=s.id) AS aufrufe,
+         (SELECT COALESCE(SUM(anzahl),0) FROM anfragen a WHERE a.seite=s.id) AS anfragen,
          (SELECT COUNT(*) FROM nachrichten n WHERE n.seite=s.id AND n.gelesen=0) AS neu
        FROM seiten s JOIN nutzer n ON n.id=s.nutzer LEFT JOIN versionen v ON v.id=s.version
        WHERE (? IS NULL OR s.nutzer=?) ORDER BY s.geaendert DESC`,
@@ -220,9 +227,10 @@ export class Speicher {
     }
   }
   seiteLoeschen(id) {
+    this.anfragenSichern();
     this.db.zusammen(() => {
       this.db.alle(`DELETE FROM dateien WHERE version IN (SELECT id FROM versionen WHERE seite=?)`, id);
-      for (const t of ["versionen", "aufrufe", "nachrichten"]) this.db.alle(`DELETE FROM ${t} WHERE seite=?`, id);
+      for (const t of ["versionen", "aufrufe", "anfragen", "nachrichten"]) this.db.alle(`DELETE FROM ${t} WHERE seite=?`, id);
       this.db.alle(`DELETE FROM seiten WHERE id=?`, id);
     });
     this.aufraeumen();
@@ -269,12 +277,52 @@ export class Speicher {
       seite, tag(Date.now()), pfad,
     );
   }
+  // Jede Anfrage einzeln zu speichern wäre teuer. Sie werden kurz gesammelt.
+  anfrage(seite) {
+    const k = `${seite} ${tag(Date.now())}`;
+    this.offen.set(k, (this.offen.get(k) ?? 0) + 1);
+    if (this.wecker) return;
+    this.wecker = setTimeout(() => this.anfragenSichern(), 5000);
+    this.wecker.unref?.(); // hält einen eigenen Server nicht am Leben
+  }
+  anfragenSichern() {
+    clearTimeout(this.wecker);
+    this.wecker = null;
+    const offen = [...this.offen];
+    this.offen.clear();
+    try {
+      for (const [k, n] of offen) {
+        const [seite, t] = k.split(" ");
+        this.db.alle(
+          `INSERT INTO anfragen SELECT id, ?, ? FROM seiten WHERE id=? ON CONFLICT DO UPDATE SET anzahl=anzahl+excluded.anzahl`,
+          t, n, Number(seite),
+        );
+      }
+    } catch (e) {
+      console.error("Zählen fehlgeschlagen:", e); // etwa Speicher voll: Anzeigen und Löschen müssen trotzdem gehen
+    }
+  }
+  /** Alle Anfragen an alle Seiten zusammen */
+  anfragenStatistik() {
+    this.anfragenSichern();
+    return this.verlauf("anfragen", null);
+  }
+
   /** @param seite Nummer der Seite oder null für alle zusammen */
   statistik(seite, tage = 30) {
+    return {
+      ...this.verlauf("aufrufe", seite, tage),
+      beliebt: this.db.alle(
+        `SELECT pfad, SUM(anzahl) AS anzahl FROM aufrufe WHERE seite=? AND tag>=? GROUP BY pfad ORDER BY anzahl DESC LIMIT 8`,
+        seite, tag(Date.now() - (tage - 1) * 24 * STUNDE),
+      ),
+    };
+  }
+  verlauf(tabelle, seite, tage = 30) {
     const heute = Date.now();
     const seit = tag(heute - (tage - 1) * 24 * STUNDE);
     const proTag = new Map(
-      this.db.alle(`SELECT tag, SUM(anzahl) AS n FROM aufrufe WHERE (?1 IS NULL OR seite=?1) AND tag>=?2 GROUP BY tag`, seite, seit)
+      this.db.alle(`SELECT tag, SUM(anzahl) AS n FROM ${tabelle} WHERE (?1 IS NULL OR seite=?1) AND tag>=?2 GROUP BY tag`, seite, seit)
         .map((z) => [z.tag, z.n]),
     );
     const verlauf = [];
@@ -286,11 +334,7 @@ export class Speicher {
     }
     return {
       verlauf,
-      gesamt: this.eins(`SELECT COALESCE(SUM(anzahl),0) AS n FROM aufrufe WHERE ?1 IS NULL OR seite=?1`, seite).n,
-      beliebt: this.db.alle(
-        `SELECT pfad, SUM(anzahl) AS anzahl FROM aufrufe WHERE seite=? AND tag>=? GROUP BY pfad ORDER BY anzahl DESC LIMIT 8`,
-        seite, seit,
-      ),
+      gesamt: this.eins(`SELECT COALESCE(SUM(anzahl),0) AS n FROM ${tabelle} WHERE ?1 IS NULL OR seite=?1`, seite).n,
     };
   }
 
@@ -303,6 +347,11 @@ export class Speicher {
   }
   nachrichten(seite) {
     return this.db.alle(`SELECT * FROM nachrichten WHERE seite=? ORDER BY id DESC`, seite)
+      .map((n) => ({ ...n, felder: JSON.parse(n.felder) }));
+  }
+  /** Die neuesten Nachrichten aller Seiten, für den Admin */
+  alleNachrichten(anzahl = 200) {
+    return this.db.alle(`SELECT n.*, s.name FROM nachrichten n JOIN seiten s ON s.id=n.seite ORDER BY n.id DESC LIMIT ?`, anzahl)
       .map((n) => ({ ...n, felder: JSON.parse(n.felder) }));
   }
   nachrichtenGelesen(seite) {

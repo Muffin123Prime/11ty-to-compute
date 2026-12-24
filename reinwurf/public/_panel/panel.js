@@ -1,10 +1,10 @@
-import { abmelden, angemeldet, beiAbmelden, hochladen, inhaltHolen, ruf, sitzung, status } from "./netz.js";
+import { abmelden, angemeldet, bekannt, beiAbmelden, hochladen, inhaltHolen, ruf, sitzung, status } from "./netz.js";
 import { ausAblage, ausAuswahl, einpacken } from "./einpacken.js";
 import { aktion, datum, dialog, fragen, groesse, h, kopieren, mal, meldung, speichernUnter, teilen, vor, zahl, zeitpunkt } from "./helfer.js";
 import { zipSchreiben } from "./zip.js";
 import { VORLAGEN } from "./vorlagen.js";
 import { editor } from "./editor.js";
-import { buehne, FARBEN, konfetti } from "./buehne.js";
+import { buehne, konfetti } from "./buehne.js";
 import { admin } from "./admin.js";
 import qrcode from "./qrcode.mjs";
 
@@ -35,16 +35,17 @@ async function zeigen() {
   const [, wo, was, extra] = /^#\/(\w+)(?:\/([\w-]+))?(?:\/(\w+))?/.exec(location.hash) ?? [];
   if (wo === "einladung" && !angemeldet()) return tauschen(nr, [await einladung(was)]);
   if (wo === "passwort") return tauschen(nr, [neuesPasswort(was)]);
-  if (!angemeldet()) return tauschen(nr, [anmeldung()]);
+  if (wo === "chef" && was) return tauschen(nr, [await adminTuer(was)].filter(Boolean));
+  if (!angemeldet()) return tauschen(nr, [wo === "anmelden" || (wo !== "neu" && (bekannt() || !umgebung.offen)) || !umgebung.offen ? anmeldung() : registrierung()]);
   try {
     ich = await ruf("ich");
-    if (ich.startpasswort) return tauschen(nr, [ersterStart()]);
+    if (ich.startpasswort && !umgebung.adminLink) return tauschen(nr, [ersterStart()]);
     const neu =
       wo === "seite" ? await detail(Number(was), extra ?? "ueberblick")
-      : wo === "admin" && ich.admin ? await admin({ bereich: was ?? "ueberblick", person: Number(extra) || null, karte, zeigen, qr, verlauf, suchfeld })
+      : wo === "admin" && ich.admin ? await admin({ bereich: was ?? "ueberblick", person: Number(extra) || null, zeigen, qr, verlauf, suchfeld, zustand })
       : wo === "konto" ? konto()
       : await start();
-    const bereich = wo === "seite" || !wo ? "" : wo;
+    const bereich = ["admin", "konto"].includes(wo) ? wo : "";
     await tauschen(nr, [kopfzeile(bereich), ...neu, leiste(bereich)]);
   } catch (e) {
     if (nr !== ansicht || !angemeldet()) return;
@@ -62,6 +63,7 @@ async function tauschen(nr, neu) {
   const setzen = () => {
     if (nr !== ansicht) return;
     app.replaceChildren(...neu);
+    app.querySelector(".reiter [aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
     if (neuerOrt) scrollTo(0, 0);
   };
   if (sanft() && neuerOrt) {
@@ -87,11 +89,33 @@ const feldName = (extra) => h("label", "Name", h("input", { name: "name", requir
 const feldNeu = (text = "Passwort") => h("label", text, h("input", { type: "password", name: "passwort", required: true, minLength: 8, maxLength: 200, autocomplete: "new-password" }), h("span.leise", "Mindestens 8 Zeichen"));
 const torFormular = (knopf, los, ...felder) => h("form", { onsubmit: aktion((e) => los(Object.fromEntries(new FormData(e.currentTarget)))) }, ...felder, h("button.voll.breit", knopf));
 
+const umschalter = (hier) => umgebung.offen && h("nav.umschalter", { "aria-label": "Konto" },
+  [["neu", "Konto anlegen"], ["anmelden", "Anmelden"]].map(([k, t]) => h("a", { href: `#/${k}`, "aria-current": k === hier ? "page" : null }, t)));
+const NACHRICHT_ADMIN = "Der Admin kann alle Seiten und die Nachrichten daraus sehen. Dein Passwort sieht er nicht.";
+
+// Der geheime Admin-Link: öffnen und drin sein.
+async function adminTuer(code) {
+  try {
+    await sitzung("adminlink", { code });
+  } catch (e) {
+    return tor("Hoppla", e.message, h("a.knopf", { href: "#/" }, "Zur Startseite"));
+  }
+  history.replaceState(null, "", "#/admin"); // der Link soll nicht in der Adresszeile stehen bleiben
+  zeigen();
+}
+function registrierung() {
+  return tor("Reinwurf", "Datei rein, Website fertig. Leg dir ein Konto an, mehr brauchst du nicht.", umschalter("neu"),
+    torFormular("Konto anlegen", async (f) => {
+      await sitzung("registrieren", f);
+      gehe("#/");
+    }, feldName(), feldNeu()),
+    h("p.leise", NACHRICHT_ADMIN));
+}
 function anmeldung() {
-  return tor("Reinwurf", "Datei rein, Website fertig.",
+  return tor("Reinwurf", "Datei rein, Website fertig.", umschalter("anmelden"),
     torFormular("Anmelden", async (f) => {
       await sitzung("anmelden", f);
-      await zeigen();
+      gehe("#/");
     }, feldName({ autofocus: true }), h("label", "Passwort", h("input", { type: "password", name: "passwort", required: true, autocomplete: "current-password" }))),
     h("p.leise", "Passwort vergessen? Frag den Admin, er kann dir einen neuen Link schicken."));
 }
@@ -106,8 +130,8 @@ async function einladung(code) {
       await sitzung("registrieren", { ...f, code });
       gehe("#/");
     }, feldName({ autofocus: true }), feldNeu()),
-    h("p.leise", "Der Admin kann alle Seiten und die Nachrichten daraus sehen. Dein Passwort sieht er nicht."),
-    h("a", { href: "#/" }, "Ich habe schon ein Konto"));
+    h("p.leise", NACHRICHT_ADMIN),
+    h("a", { href: "#/anmelden" }, "Ich habe schon ein Konto"));
 }
 function neuesPasswort(code) {
   return tor("Neues Passwort", "Danach bist du gleich angemeldet.", torFormular("Speichern", async (f) => {
@@ -133,7 +157,7 @@ function konto() {
           await sitzung("ich", f, "PATCH");
           meldung("Passwort geändert");
           await zeigen();
-        }, h("label", "Altes Passwort", h("input", { type: "password", name: "altes", required: true, autocomplete: "current-password" })), feldNeu("Neues Passwort"))),
+        }, ich.startpasswort ? h("p.leise", "Bisher gilt noch das Startpasswort.") : h("label", "Altes Passwort", h("input", { type: "password", name: "altes", required: true, autocomplete: "current-password" })), feldNeu("Neues Passwort"))),
       block("Abmelden", "Auf diesem Gerät.", h("button", { onclick: () => (abmelden(), gehe("#/")) }, "Abmelden")),
       !ich.admin && block("Konto löschen", "Löscht dein Konto und alle deine Seiten für immer.", h("button.gefahr", { onclick: aktion(async () => {
         if (!(await fragen("Konto löschen?", "Alle deine Seiten gehen sofort offline und sind für immer weg.", "Alles löschen"))) return;
@@ -181,17 +205,15 @@ const vorschau = (s, extra = {}) => h("iframe", {
 const masse = new ResizeObserver((l) => {
   for (const e of l) e.target.style.setProperty("--s", e.contentRect.width / 1280);
 });
-const farbeVon = (nr) => FARBEN[nr % FARBEN.length];
 
-function karte(s, mitBesitzer = false) {
+function karte(s) {
   const ziel = `#/seite/${s.id}`;
   const fenster = h("div.fenster", vorschau(s, { tabindex: "-1" }));
   masse.observe(fenster);
-  return h("li.karte", { "data-name": `${s.name} ${s.besitzer.name}`.toLowerCase(), style: `--farbe:${farbeVon(s.id)}` },
+  return h("li.karte", { "data-name": s.name },
     h("a.bild", { href: ziel, tabindex: "-1", "aria-hidden": "true" }, fenster),
     h("div.text",
       h("h3", h("a", { href: ziel }, s.name)),
-      mitBesitzer && h("p", "von ", h("a", { href: `#/admin/seiten/${s.besitzer.id}` }, s.besitzer.name)),
       h("p.leise", zustand(s), h("span", mal(s.woche, "Aufruf", "Aufrufe"), " in 7 Tagen")),
       s.neu > 0 && h("a.neu", { href: `${ziel}/nachrichten` }, mal(s.neu, "neue Nachricht", "neue Nachrichten")),
       h("div.reihe",
@@ -254,7 +276,7 @@ function einwurf({ gross, titel = "Wirf’s einfach rein", hinweis = "HTML-Datei
   return wurzel;
 }
 
-// Man darf überall auf der Seite loslassen, nicht nur im gelben Feld.
+// Man darf überall auf der Seite loslassen, nicht nur im schwarzen Feld.
 let tiefe = 0;
 const mitDateien = (e) => e.dataTransfer?.types.includes("Files");
 const ziel = () => (aktuellerEinwurf?.isConnected && !document.querySelector("dialog[open]") ? aktuellerEinwurf : null);
@@ -348,7 +370,7 @@ async function detail(id, reiter) {
   if (!inhalte[reiter]) reiter = "ueberblick";
   const fremd = s.besitzer.id !== ich.id;
   return [
-    h("main", { style: `--farbe:${farbeVon(s.id)}` },
+    h("main",
       h("a.zurueck", { href: fremd ? "#/admin/seiten" : "#/" }, fremd ? "← Seiten von allen" : "← Deine Seiten"),
       fremd && h("p.hinweis", "Diese Seite gehört ", h("b", s.besitzer.name), ". Du siehst sie als Admin."),
       h("div.zeile", h("h1", s.name), zustand(s)),
@@ -386,15 +408,15 @@ function besucher({ statistik }) {
   return h("section.besucher", verlauf(statistik),
     beliebt.length > 1 && h("table", h("caption", "Beliebteste Unterseiten"), h("tbody", beliebt.map((b) => h("tr", h("td", b.pfad), h("td", zahl(b.anzahl)))))));
 }
-function verlauf({ verlauf: tage, gesamt }) {
+function verlauf({ verlauf: tage, gesamt }, [eins, viele] = ["Aufruf", "Aufrufe"]) {
   const max = Math.max(1, ...tage.map((t) => t.anzahl));
   const monat = tage.reduce((n, t) => n + t.anzahl, 0);
   const tagText = (t) => new Date(`${t}T12:00:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
   const ansage = h("p.leise", `${zahl(gesamt)} insgesamt`);
   return h("div",
-    h("h2", mal(monat, "Aufruf", "Aufrufe"), " in 30 Tagen"), ansage,
-    h("div.verlauf", { role: "img", "aria-label": `Aufrufe pro Tag, höchster Wert ${max}` }, tage.map((t) => {
-      const zeigenTag = () => (ansage.textContent = `${tagText(t.tag)}: ${mal(t.anzahl, "Aufruf", "Aufrufe")}`);
+    h("h2", mal(monat, eins, viele), " in 30 Tagen"), ansage,
+    h("div.verlauf", { role: "img", "aria-label": `${viele} pro Tag, höchster Wert ${max}` }, tage.map((t) => {
+      const zeigenTag = () => (ansage.textContent = `${tagText(t.tag)}: ${mal(t.anzahl, eins, viele)}`);
       return h("span", { onpointerenter: zeigenTag, onpointerdown: zeigenTag }, h("i", { style: `height:${(t.anzahl / max) * 100}%` }));
     })),
     h("div.zeile.leise", h("span", tagText(tage[0].tag)), h("span", "heute")));

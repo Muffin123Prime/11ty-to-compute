@@ -27,10 +27,11 @@ export class App {
    * @param db        Datenbank-Adapter, siehe speicher.js
    * @param dateien   (request) => Response für die Dateien des Panels
    */
-  constructor({ db, dateien, passwort, seitenDomain, seitenWorker, maxDatei }) {
+  constructor({ db, dateien, passwort, adminLink, seitenDomain, seitenWorker, maxDatei }) {
     this.speicher = new Speicher(db);
     this.dateien = dateien;
     this.passwort = passwort;
+    this.adminLink = adminLink || null;
     this.seitenDomain = seitenDomain?.trim().toLowerCase() || null;
     this.seitenWorker = seitenWorker || null;
     this.maxDatei = maxDatei;
@@ -92,7 +93,10 @@ export class App {
     } catch {
       return nichtGefunden();
     }
-    const ausliefern = (seite, basis, pfad) => zustellen({ speicher, seite, basis, pfad, request, url, ip });
+    const ausliefern = (seite, basis, pfad) => {
+      if (!url.searchParams.has("_vorschau")) speicher.anfrage(seite.id);
+      return zustellen({ speicher, seite, basis, pfad, request, url, ip });
+    };
 
     // 1. Eigene Adresse einer Seite
     const unter = this.unterdomain(host);
