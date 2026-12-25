@@ -25,7 +25,12 @@ VORZERLEGUNG = re.compile(
     r"""'(?:s|t|re|ve|m|ll|d)| ?[A-Za-zÀ-ÖØ-öø-ÿ_]+| ?[0-9]{1,3}| ?[^\sA-Za-zÀ-ÖØ-öø-ÿ_0-9]+|\s+(?!\S)|\s+"""
 )
 
-SONDER_TOKENS = ["<|ende|>", "<|nutzer|>", "<|ki|>", "<|system|>"]
+# Feste Sonder-Tokens. <|werkzeug|> und <|ergebnis|> sind für Werkzeuge
+# (z. B. später PC- oder Browser-Steuerung). Die reservierten Plätze halten
+# Raum für künftige Funktionen frei, ohne dass der Tokenizer neu gelernt
+# und die KI neu trainiert werden muss.
+SONDER_TOKENS = ["<|ende|>", "<|nutzer|>", "<|ki|>", "<|system|>", "<|werkzeug|>", "<|ergebnis|>"] + [
+    f"<|reserviert_{i}|>" for i in range(10)]
 
 
 class Tokenizer:

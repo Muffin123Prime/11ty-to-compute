@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from gemeinsam import (ARBEIT, MODELLE, ORDNER, bestes_modell, dateien_finden, datei_lesen,
-                       meta_laden, token_typ, tokenizer_laden)
+                       gespraech_kodieren, token_typ, tokenizer_laden)
 from gespraeche_vorbereiten import gespraeche_lesen
 
 NEU = ORDNER / "neu"
@@ -36,7 +36,6 @@ def main():
 
     tok = tokenizer_laden()
     typ = token_typ(tok.vocab_size)
-    marker = {"nutzer": tok.sonder["<|nutzer|>"], "ki": tok.sonder["<|ki|>"], "system": tok.sonder["<|system|>"]}
     ende = tok.sonder["<|ende|>"]
 
     dateien = list(dateien_finden(NEU))
@@ -48,11 +47,10 @@ def main():
         text = datei_lesen(p)
         if not text:
             continue
-        gespraeche = list(gespraeche_lesen(text)) if "### KI" in text or "### ki" in text else []
+        gespraeche = list(gespraeche_lesen(text)) if "### ki" in text.lower() else []
         if gespraeche:
             for g in gespraeche:
-                for rolle, inhalt in g:
-                    ids += [marker[rolle]] + tok.kodieren(inhalt) + [ende]
+                ids += gespraech_kodieren(tok, g)[0]
         else:
             ids += tok.kodieren(text) + [ende]
     print(f"{len(dateien)} neue Dateien, {len(ids):,} Tokens.")

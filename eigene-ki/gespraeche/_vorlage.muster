@@ -1,14 +1,7 @@
-Vorlage für eigene Gespräche. Diese Datei wird NICHT gelernt (Endung .muster).
-Kopiere das Format in eine .txt-Datei in diesem Ordner.
-"===" trennt Gespräche. "### System" ist optional.
+Vorlage für eigene Lerngespräche. Diese Datei wird NICHT gelernt (Endung .muster).
+Schreib deine Gespräche im selben Format in .txt-Dateien in diesem Ordner.
+"===" trennt Gespräche. Die KI lernt nur ihre eigenen Teile (KI und Werkzeug).
 
-### System
-Du bist meine eigene KI. Du antwortest auf Deutsch, kurz und genau.
-### Nutzer
-Wie heißt du?
-### KI
-Ich bin deine eigene KI. Du hast mich selbst gebaut und trainiert.
-===
 ### Nutzer
 Wie gebe ich in Python die Zahlen von 1 bis 5 aus?
 ### KI
@@ -29,3 +22,13 @@ Mit einer negativen Schrittweite:
 for i in range(5, 0, -1):
     print(i)
 ```
+===
+### Nutzer
+Was ist 17 mal 23?
+### Werkzeug
+rechnen
+17 * 23
+### Ergebnis
+391
+### KI
+17 mal 23 ist 391.

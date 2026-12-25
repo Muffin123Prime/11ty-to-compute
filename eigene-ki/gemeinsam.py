@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -12,17 +13,51 @@ from modell import Konfig, SprachModell
 from tokenizer import Tokenizer
 
 ORDNER = Path(__file__).resolve().parent
-ARBEIT = ORDNER / "arbeit"     # vorbereitete Daten (Zahlen statt Text)
+ARBEIT = ORDNER / "arbeit"     # vorbereitete Daten, Verlauf, Wissensstand
 MODELLE = ORDNER / "modelle"   # gespeicherte KI-Gehirne
 TOKENIZER_PFAD = ARBEIT / "tokenizer.json"
+QUELLEN_PFAD = ARBEIT / "quellen.json"
+STOPP_DATEI = ARBEIT / "STOPP"  # existiert sie, beendet sich das Training sauber
 
-# Dateien, die beim Einlesen berücksichtigt werden
-ENDUNGEN = {
-    ".txt", ".md", ".rst", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css",
-    ".json", ".c", ".h", ".cpp", ".hpp", ".cs", ".java", ".kt", ".go", ".rs",
-    ".php", ".rb", ".sh", ".sql", ".yaml", ".yml", ".toml", ".lua", ".swift",
-    ".njk", ".liquid", ".xml", ".csv", ".tex",
+# ---------------------------------------------------------------- Themenbereiche
+# Jede Datei wird einem Bereich zugeordnet. So siehst du später,
+# in welchem Bereich die KI wie viel Material hat und wie gut sie ist.
+BEREICHE = {
+    "Python": {".py", ".pyi", ".ipynb"},
+    "JavaScript/TypeScript": {".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".vue", ".svelte"},
+    "Web (HTML/CSS/Vorlagen)": {".html", ".htm", ".css", ".scss", ".sass", ".less", ".njk", ".liquid", ".hbs", ".ejs"},
+    "C/C++": {".c", ".h", ".cpp", ".hpp", ".cc", ".cxx"},
+    "C#": {".cs"},
+    "Java/Kotlin": {".java", ".kt", ".kts"},
+    "Go": {".go"},
+    "Rust": {".rs"},
+    "PHP": {".php"},
+    "Ruby": {".rb"},
+    "Swift": {".swift"},
+    "Lua": {".lua"},
+    "Shell/PowerShell": {".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd"},
+    "SQL": {".sql"},
+    "Daten/Konfiguration": {".json", ".yaml", ".yml", ".toml", ".xml", ".csv", ".ini", ".cfg"},
+    "Text": {".txt", ".md", ".rst", ".tex", ".org"},
 }
+ENDUNGEN = set().union(*BEREICHE.values())
+_ENDUNG_ZU_BEREICH = {e: b for b, es in BEREICHE.items() for e in es}
+
+_DE = set("der die das und ist nicht ein eine ich sie es mit auf für von den dem zu im auch sich als wie aber".split())
+_EN = set("the and is of to in that it for was on are with as be this have from not by at you".split())
+
+
+def bereich_von(pfad, text):
+    """Ordnet eine Datei einem Bereich zu. Texte werden nach Sprache unterteilt."""
+    b = _ENDUNG_ZU_BEREICH.get(Path(pfad).suffix.lower(), "Text")
+    if b != "Text":
+        return b
+    woerter = re.findall(r"[a-zäöüß]+", text[:20000].lower())
+    de = sum(w in _DE for w in woerter)
+    en = sum(w in _EN for w in woerter)
+    if max(de, en) < 5:
+        return "Text (sonstige)"
+    return "Text Deutsch" if de >= en else "Text Englisch"
 
 
 def geraet():
@@ -33,12 +68,36 @@ def geraet():
     return "cpu"
 
 
+def geraet_name():
+    if torch.cuda.is_available():
+        p = torch.cuda.get_device_properties(0)
+        return f"{p.name} ({p.total_memory / 1024**3:.0f} GB)"
+    return {"mps": "Apple-Grafik (MPS)"}.get(geraet(), "Prozessor (keine Grafikkarte erkannt)")
+
+
 def rechen_kontext(dev):
     """Gemischte Genauigkeit auf der Grafikkarte: schneller, weniger Speicher."""
     if dev == "cuda":
         typ = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
         return torch.autocast("cuda", dtype=typ), typ
     return nullcontext(), torch.float32
+
+
+# ---------------------------------------------------------------- Lernquellen
+def quellen_laden():
+    """Ordner, aus denen gelernt wird. daten/ ist immer dabei."""
+    liste = [str(ORDNER / "daten")]
+    if QUELLEN_PFAD.exists():
+        for q in json.loads(QUELLEN_PFAD.read_text(encoding="utf-8")):
+            if q not in liste:
+                liste.append(q)
+    return liste
+
+
+def quellen_speichern(liste):
+    ARBEIT.mkdir(exist_ok=True)
+    eigene = [q for q in liste if q != str(ORDNER / "daten")]
+    QUELLEN_PFAD.write_text(json.dumps(eigene, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def dateien_finden(ordner):
@@ -53,16 +112,17 @@ def dateien_finden(ordner):
                 yield p
 
 
-def datei_lesen(pfad, max_bytes=2_000_000):
+def datei_lesen(pfad, max_bytes=5_000_000):
     try:
         if pfad.stat().st_size > max_bytes:
-            return None   # riesige Dateien (z. B. Logs, Datenbanken) überspringen
+            return None   # riesige Einzeldateien (Logs, Datenbank-Abzüge) überspringen
         text = pfad.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         return None
     return text if text.strip() else None
 
 
+# ---------------------------------------------------------------- Laden
 def tokenizer_laden():
     if not TOKENIZER_PFAD.exists():
         raise SystemExit("Kein Tokenizer gefunden. Zuerst: python daten_vorbereiten.py")
@@ -73,14 +133,27 @@ def token_typ(vocab_size):
     return np.uint16 if vocab_size < 65535 else np.uint32
 
 
+def json_laden(pfad, standard=None):
+    try:
+        return json.loads(Path(pfad).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {} if standard is None else standard
+
+
+def json_speichern(pfad, daten):
+    pfad = Path(pfad)
+    pfad.parent.mkdir(exist_ok=True)
+    tmp = pfad.with_suffix(".tmp")
+    tmp.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, pfad)   # atomar: nie halb geschriebene Dateien
+
+
 def meta_speichern(info):
-    ARBEIT.mkdir(exist_ok=True)
-    (ARBEIT / "meta.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+    json_speichern(ARBEIT / "meta.json", info)
 
 
 def meta_laden():
-    p = ARBEIT / "meta.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return json_laden(ARBEIT / "meta.json")
 
 
 def modell_laden(pfad, dev):
@@ -92,22 +165,40 @@ def modell_laden(pfad, dev):
     return m, stand
 
 
-def bestes_modell():
+def bestes_modell(pflicht=True):
     for name in ("chat.pt", "basis.pt"):
         if (MODELLE / name).exists():
             return MODELLE / name
-    raise SystemExit("Noch kein trainiertes Modell. Zuerst: python trainieren.py")
+    if pflicht:
+        raise SystemExit("Noch kein trainiertes Modell. Zuerst: python trainieren.py")
+    return None
+
+
+# ---------------------------------------------------------------- Gesprächsformat
+# Rollen im Gespräch und ihr Marker-Token. "werkzeug" = die KI ruft ein Werkzeug auf,
+# "ergebnis" = was das Werkzeug zurückgibt.
+MARKER = {"nutzer": "<|nutzer|>", "ki": "<|ki|>", "system": "<|system|>",
+          "werkzeug": "<|werkzeug|>", "ergebnis": "<|ergebnis|>"}
+# Was die KI beim Training lernen soll zu schreiben
+KI_ROLLEN = {"ki", "werkzeug"}
+
+
+def gespraech_kodieren(tok, zuege):
+    """Gespräch -> (Tokens, Lernmaske). Gelernt werden nur die Teile der KI."""
+    ende = tok.sonder["<|ende|>"]
+    ids, maske = [], []
+    for rolle, inhalt in zuege:
+        teil = [tok.sonder[MARKER[rolle]]] + tok.kodieren(inhalt) + [ende]
+        lernen = 1 if rolle in KI_ROLLEN else 0
+        ids += teil
+        # Bei KI-Teilen lernt sie auch den Marker: so entscheidet sie selbst,
+        # ob sie antwortet (<|ki|>) oder erst ein Werkzeug benutzt (<|werkzeug|>).
+        maske += [lernen] * len(teil)
+    return ids, maske
 
 
 def chat_prompt(tok, verlauf, system=None):
     """Baut aus einem Gesprächsverlauf die Token-Folge, die das Modell sieht."""
-    teile = []
-    if system:
-        teile.append("<|system|>" + system + "<|ende|>")
-    for rolle, text in verlauf:
-        if rolle == "nutzer":
-            teile.append("<|nutzer|>" + text + "<|ende|>")
-        else:
-            teile.append("<|ki|>" + text + "<|ende|>")
-    teile.append("<|ki|>")
-    return tok.kodieren("".join(teile), sonder_erlauben=True)
+    zuege = ([("system", system)] if system else []) + list(verlauf)
+    ids, _ = gespraech_kodieren(tok, zuege)
+    return ids

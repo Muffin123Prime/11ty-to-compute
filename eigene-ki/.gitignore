@@ -8,3 +8,9 @@ neu/*
 !neu/LIESMICH.txt
 gelernt/*
 !gelernt/LIESMICH.txt
+# Erzeugte und persönliche Lerngespräche
+gespraeche/aus_code.txt
+gespraeche/werkzeuge.txt
+gespraeche/gemerkt/
+web/symbol.ico
+werkzeuge/__pycache__/

@@ -1,0 +1,444 @@
+"""
+Die App deiner KI: Chat, Wissensstand, Lernmaterial, Training, Werkzeuge.
+
+  python app.py              # startet und öffnet den Browser
+  python desktop.py          # dasselbe als eigenes Fenster (Desktop-App)
+
+Keine Anmeldung, kein Internet. Der Server hört nur auf deinem PC (127.0.0.1).
+Anfragen von fremden Webseiten werden abgewiesen, damit keine Webseite, die du
+gerade offen hast, heimlich deine KI benutzen oder steuern kann.
+"""
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+import werkzeuge
+import wissen
+from denken import Einstellungen, antworten, weiterschreiben
+from gemeinsam import (ARBEIT, MODELLE, ORDNER, STOPP_DATEI, bestes_modell, dateien_finden, geraet,
+                       geraet_name, json_laden, meta_laden, modell_laden, quellen_laden,
+                       quellen_speichern, tokenizer_laden)
+from modell import GROESSEN, Konfig
+
+WEB = ORDNER / "web"
+HOCHGELADEN = ORDNER / "daten" / "hochgeladen"
+LOG_PFAD = ARBEIT / "aufgabe.log"
+
+
+# ------------------------------------------------------------------ Modell
+class Gehirn:
+    """Hält das aktuelle Modell im Speicher und lädt es neu, wenn das Training es verbessert hat."""
+
+    def __init__(self, dev):
+        self.dev = dev
+        self.sperre = threading.Lock()
+        self.modell = self.tok = self.stand = None
+        self.pfad, self.stempel = None, None
+
+    def bereit(self, wunsch=None):
+        pfad = (MODELLE / wunsch) if wunsch and (MODELLE / wunsch).exists() else bestes_modell(pflicht=False)
+        if pfad is None:
+            return False
+        stempel = pfad.stat().st_mtime
+        if pfad != self.pfad or stempel != self.stempel:
+            self.modell, self.stand = modell_laden(pfad, self.dev)
+            self.tok = tokenizer_laden()
+            self.pfad, self.stempel = pfad, stempel
+        return True
+
+
+# ------------------------------------------------------------------ Aufgaben
+class Aufgaben:
+    """Startet lange Arbeiten (Vorbereiten, Training ...) als eigene Prozesse, eine nach der anderen."""
+
+    BEFEHLE = {
+        "vorbereiten": ["daten_vorbereiten.py"],
+        "vortraining": ["trainieren.py"],
+        "chat_training": ["trainieren.py", "--modus", "chat"],
+        "gespraeche_aus_code": ["gespraeche_aus_code.py"],
+        "werkzeug_uebungen": ["werkzeug_uebungen.py"],
+        "gespraeche_vorbereiten": ["gespraeche_vorbereiten.py"],
+        "dazulernen": ["dazulernen.py"],
+        "wissen_messen": ["wissen.py"],
+    }
+    NAMEN = {"vorbereiten": "Material vorbereiten", "vortraining": "Vortraining",
+             "chat_training": "Gesprächs-Training", "gespraeche_aus_code": "Gespräche aus Code erzeugen",
+             "werkzeug_uebungen": "Werkzeug-Übungen erzeugen",
+             "gespraeche_vorbereiten": "Gespräche vorbereiten", "dazulernen": "Dazulernen",
+             "wissen_messen": "Wissen messen"}
+
+    def __init__(self):
+        self.prozess, self.art, self.beginn, self.rc = None, None, None, None
+
+    def laeuft(self):
+        return self.prozess is not None and self.prozess.poll() is None
+
+    def starten(self, art, zusatz):
+        if self.laeuft():
+            return f"Es läuft schon: {self.NAMEN[self.art]}"
+        if training_fremd_aktiv():
+            return "Es läuft schon ein Training (in einem anderen Fenster)."
+        ARBEIT.mkdir(exist_ok=True)
+        befehl = [sys.executable, "-u", str(ORDNER / self.BEFEHLE[art][0])] + self.BEFEHLE[art][1:] + zusatz
+        log = open(LOG_PFAD, "w", encoding="utf-8")
+        log.write(f"$ {' '.join(Path(b).name if i < 2 else b for i, b in enumerate(befehl))}\n")
+        log.flush()
+        flags = 0x08000000 if os.name == "nt" else 0   # Windows: kein schwarzes Fenster
+        self.prozess = subprocess.Popen(befehl, cwd=ORDNER, stdout=log, stderr=subprocess.STDOUT,
+                                        env=dict(os.environ, PYTHONIOENCODING="utf-8"), creationflags=flags)
+        self.art, self.beginn, self.rc = art, time.time(), None
+        return None
+
+    def stoppen(self):
+        if self.art in ("vortraining", "chat_training", "dazulernen") or training_fremd_aktiv():
+            ARBEIT.mkdir(exist_ok=True)
+            STOPP_DATEI.touch()   # Training speichert und beendet sich sauber
+            return "Training wird gespeichert und beendet ..."
+        if self.laeuft():
+            self.prozess.terminate()
+            return "Abgebrochen."
+        return "Es läuft nichts."
+
+    def zustand(self):
+        if self.prozess is not None and self.prozess.poll() is not None and self.rc is None:
+            self.rc = self.prozess.returncode
+        log = ""
+        if LOG_PFAD.exists():
+            with open(LOG_PFAD, "rb") as f:
+                f.seek(max(0, LOG_PFAD.stat().st_size - 6000))
+                log = f.read().decode("utf-8", errors="replace")
+            log = "\n".join(log.splitlines()[-40:])
+        return {"art": self.art, "name": self.NAMEN.get(self.art), "laeuft": self.laeuft(),
+                "beginn": self.beginn, "rc": self.rc, "log": log}
+
+
+def training_fremd_aktiv():
+    """Läuft ein Training, das nicht aus der App gestartet wurde (z. B. im Terminal)?"""
+    s = json_laden(ARBEIT / "training.json")
+    return bool(s.get("laeuft")) and time.time() - s.get("aktualisiert", 0) < 600 and not (
+        APP.aufgaben.laeuft() and APP.aufgaben.art in ("vortraining", "chat_training", "dazulernen"))
+
+
+# ------------------------------------------------------------------ Zustand der App
+class App:
+    def __init__(self, dev):
+        self.dev = dev
+        self.gehirn = Gehirn(dev)
+        self.aufgaben = Aufgaben()
+        self._modelle_cache = (None, {})
+
+    def modelle(self):
+        stempel = tuple((p.name, p.stat().st_mtime) for p in sorted(MODELLE.glob("*.pt"))) if MODELLE.exists() else ()
+        if stempel != self._modelle_cache[0]:
+            self._modelle_cache = (stempel, wissen.modelle_uebersicht())
+        return self._modelle_cache[1]
+
+    def status(self):
+        meta = meta_laden()
+        modelle = self.modelle()
+        training = json_laden(ARBEIT / "training.json")
+        if training.get("laeuft") and time.time() - training.get("aktualisiert", 0) > 600:
+            training["laeuft"] = False   # Fenster wurde hart geschlossen
+        wissen_daten = json_laden(wissen.WISSEN_PFAD, {"messungen": []})
+        vocab = meta.get("vocab_size", 16384)
+        groessen = {}
+        for name, g in GROESSEN.items():
+            k = Konfig(vocab_size=vocab, **g)
+            breite, schichten = k.breite, k.schichten
+            versteckt = 64 * ((int(8 * breite / 3) + 63) // 64)
+            param = vocab * breite + schichten * (4 * breite * breite + 3 * breite * versteckt)
+            groessen[name] = {"parameter": param, **g}
+        return {
+            "geraet": self.dev, "geraet_name": geraet_name(), "meta": meta, "modelle": modelle,
+            "geladen": self.gehirn.pfad.name if self.gehirn.pfad else None,
+            "training": training, "aufgabe": self.aufgaben.zustand(),
+            "quellen": [{"pfad": q, "da": Path(q).exists(), "eigen": q == str(ORDNER / "daten")} for q in quellen_laden()],
+            "neu_dateien": sum(1 for _ in dateien_finden(ORDNER / "neu")) if (ORDNER / "neu").exists() else 0,
+            "gespraech_dateien": len(list((ORDNER / "gespraeche").rglob("*.txt"))),
+            "empfehlungen": wissen.empfehlungen(meta, wissen_daten, modelle, training.get("laeuft", False)),
+            "werkzeuge": werkzeuge.liste(), "groessen": groessen,
+            "letzte_messung": (wissen_daten.get("messungen") or [None])[-1],
+        }
+
+
+APP: App = None
+RUECKFRAGEN = {}   # id -> [threading.Event, Antwort]  (Werkzeuge mit BESTAETIGEN)
+
+
+# ------------------------------------------------------------------ HTTP
+def verlauf_lesen(modell_name, max_punkte=800):
+    pfad = ARBEIT / "verlauf.jsonl"
+    if not pfad.exists():
+        return {"fehler": [], "val": []}
+    fehler, val = [], []
+    with open(pfad, encoding="utf-8") as f:
+        for zeile in f:
+            try:
+                d = json.loads(zeile)
+            except ValueError:
+                continue
+            if d.get("modell") != modell_name:
+                continue
+            (val if "val" in d else fehler).append([d["schritt"], d.get("val", d.get("fehler"))])
+    # Bei einem Neustart des Modells nur den letzten durchgehenden Verlauf zeigen
+    for liste in (fehler, val):
+        for i in range(len(liste) - 1, 0, -1):
+            if liste[i][0] < liste[i - 1][0]:
+                del liste[:i]
+                break
+    if len(fehler) > max_punkte:
+        schritt = len(fehler) / max_punkte
+        fehler = [fehler[int(i * schritt)] for i in range(max_punkte)] + [fehler[-1]]
+    return {"fehler": fehler, "val": val}
+
+
+def sicherer_pfad(name):
+    """Pfad für hochgeladene Dateien: nur innerhalb von daten/hochgeladen."""
+    teile = [t for t in re.split(r"[\\/]+", name) if t not in ("", ".", "..")]
+    if not teile:
+        raise ValueError("leerer Name")
+    ziel = HOCHGELADEN.joinpath(*teile).resolve()
+    if HOCHGELADEN.resolve() not in ziel.parents:
+        raise ValueError("ungültiger Pfad")
+    return ziel
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    erlaubte_hosts = set()
+    alle_hosts = False
+
+    def log_message(self, *a):
+        pass
+
+    # -- Schutz: nur Anfragen von dieser App selbst ---------------------------
+    def _erlaubt(self):
+        host = (self.headers.get("Host") or "").lower()
+        if not self.alle_hosts and host not in self.erlaubte_hosts:
+            return False   # schützt vor DNS-Rebinding
+        herkunft = self.headers.get("Origin")
+        if herkunft and urlparse(herkunft).netloc.lower() != host:
+            return False   # eine fremde Webseite versucht, hier etwas auszulösen
+        return True
+
+    def _antwort(self, code, daten, typ="application/json; charset=utf-8"):
+        roh = daten if isinstance(daten, bytes) else json.dumps(daten, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(roh)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(roh)
+
+    def _json_body(self):
+        laenge = int(self.headers.get("Content-Length", 0))
+        return json.loads(self.rfile.read(laenge) or b"{}") if laenge else {}
+
+    def do_GET(self):
+        if not self._erlaubt():
+            return self._antwort(403, {"fehler": "nicht erlaubt"})
+        url = urlparse(self.path)
+        if url.path == "/api/status":
+            return self._antwort(200, APP.status())
+        if url.path == "/api/wissen":
+            return self._antwort(200, json_laden(wissen.WISSEN_PFAD, {"messungen": []}))
+        if url.path == "/api/verlauf":
+            name = parse_qs(url.query).get("modell", ["basis.pt"])[0]
+            return self._antwort(200, verlauf_lesen(name))
+        # Statische Dateien der Oberfläche
+        datei = "index.html" if url.path in ("/", "") else unquote(url.path.lstrip("/"))
+        pfad = (WEB / datei).resolve()
+        if WEB.resolve() not in pfad.parents or not pfad.is_file():
+            return self._antwort(404, {"fehler": "nicht gefunden"})
+        typ = mimetypes.guess_type(pfad.name)[0] or "application/octet-stream"
+        if typ.startswith("text/") or typ.endswith("javascript"):
+            typ += "; charset=utf-8"
+        return self._antwort(200, pfad.read_bytes(), typ)
+
+    def do_PUT(self):
+        if not self._erlaubt():
+            return self._antwort(403, {"fehler": "nicht erlaubt"})
+        url = urlparse(self.path)
+        if url.path != "/api/hochladen":
+            return self._antwort(404, {"fehler": "nicht gefunden"})
+        q = parse_qs(url.query)
+        try:
+            ziel = sicherer_pfad(q["name"][0])
+            versatz = int(q.get("versatz", ["0"])[0])
+        except (KeyError, ValueError) as e:
+            return self._antwort(400, {"fehler": str(e)})
+        laenge = int(self.headers.get("Content-Length", 0))
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        teil = ziel.with_name(ziel.name + ".teil")
+        with open(teil, "r+b" if versatz and teil.exists() else "wb") as f:
+            f.seek(versatz)
+            rest = laenge
+            while rest:
+                stueck = self.rfile.read(min(rest, 1 << 20))
+                if not stueck:
+                    break
+                f.write(stueck)
+                rest -= len(stueck)
+        if q.get("fertig", ["0"])[0] == "1":
+            teil.replace(ziel)
+        return self._antwort(200, {"ok": True})
+
+    def do_POST(self):
+        if not self._erlaubt():
+            return self._antwort(403, {"fehler": "nicht erlaubt"})
+        pfad = urlparse(self.path).path
+        try:
+            daten = self._json_body()
+        except ValueError:
+            return self._antwort(400, {"fehler": "ungültige Daten"})
+
+        if pfad == "/api/chat":
+            return self._chat(daten)
+        if pfad == "/api/merken":
+            return self._antwort(200, merken(daten.get("zuege", [])))
+        if pfad == "/api/quellen":
+            liste = quellen_laden()
+            q = str(Path(daten.get("pfad", "")).expanduser())
+            if daten.get("aktion") == "hinzu":
+                if not Path(q).is_dir():
+                    return self._antwort(400, {"fehler": f"Ordner nicht gefunden: {q}"})
+                q = str(Path(q).resolve())
+                if q not in liste:
+                    liste.append(q)
+            elif daten.get("aktion") == "weg":
+                liste = [x for x in liste if x != q]
+            quellen_speichern(liste)
+            return self._antwort(200, {"ok": True})
+        if pfad == "/api/aufgabe":
+            art = daten.get("art")
+            if art not in Aufgaben.BEFEHLE:
+                return self._antwort(400, {"fehler": "unbekannte Aufgabe"})
+            zusatz = []
+            o = daten.get("optionen", {})
+            if o.get("groesse") in GROESSEN:
+                zusatz += ["--groesse", o["groesse"]]
+            if o.get("schritte"):
+                zusatz += ["--schritte", str(int(o["schritte"]))]
+            if o.get("weiter"):
+                zusatz += ["--weiter"]
+            if art == "gespraeche_aus_code":
+                for q in quellen_laden():
+                    zusatz += ["--quelle", q]
+            fehler = APP.aufgaben.starten(art, zusatz)
+            return self._antwort(409 if fehler else 200, {"fehler": fehler} if fehler else {"ok": True})
+        if pfad == "/api/erlauben":
+            r = RUECKFRAGEN.get(str(daten.get("id")))
+            if r:
+                r[1] = bool(daten.get("ja"))
+                r[0].set()
+            return self._antwort(200, {"ok": bool(r)})
+        if pfad == "/api/stopp":
+            return self._antwort(200, {"meldung": APP.aufgaben.stoppen()})
+        if pfad == "/api/werkzeuge/neu_laden":
+            werkzeuge.alle(neu_laden=True)
+            return self._antwort(200, {"werkzeuge": werkzeuge.liste()})
+        return self._antwort(404, {"fehler": "nicht gefunden"})
+
+    def _chat(self, daten):
+        g = APP.gehirn
+        e = Einstellungen(temperatur=float(daten.get("temperatur", 0.7)), laenge=int(daten.get("laenge", 400)),
+                          system=daten.get("system") or None)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def senden(ereignis):
+            self.wfile.write((json.dumps(ereignis, ensure_ascii=False) + "\n").encode("utf-8"))
+            self.wfile.flush()
+
+        def erlauben(name, eingabe):
+            # Die App fragt dich, bevor ein Werkzeug etwas an deinem PC tut
+            rid = str(time.time_ns())
+            RUECKFRAGEN[rid] = [threading.Event(), False]
+            senden({"art": "frage", "id": rid, "name": name, "eingabe": eingabe})
+            RUECKFRAGEN[rid][0].wait(timeout=300)
+            return RUECKFRAGEN.pop(rid)[1]
+
+        try:
+            with g.sperre:   # immer nur eine Antwort gleichzeitig berechnen
+                if not g.bereit(daten.get("modell")):
+                    senden({"art": "text", "text": "Ich habe noch nichts gelernt. Starte zuerst das Training "
+                                                   "(Reiter 'Training')."})
+                    return senden({"art": "fertig", "neue_zuege": []})
+                senden({"art": "modell", "name": g.pfad.name})
+                chat = g.stand.get("modus") == "chat" and not daten.get("weiter")
+                if chat:
+                    verlauf = [(r, t) for r, t in daten.get("verlauf", []) if r in ("nutzer", "ki", "werkzeug", "ergebnis")]
+                    ereignisse = antworten(g.modell, g.tok, verlauf, g.dev, e, erlauben)
+                else:
+                    text = daten.get("text") or (daten.get("verlauf") or [["", ""]])[-1][1]
+                    ereignisse = weiterschreiben(g.modell, g.tok, text, g.dev, e)
+                for ev in ereignisse:
+                    senden(ev)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+def merken(zuege):
+    """Speichert ein (korrigiertes) Gespräch als Lernmaterial."""
+    zuege = [(r, t) for r, t in zuege if r in ("nutzer", "ki", "werkzeug", "ergebnis") and str(t).strip()]
+    if not any(r == "ki" for r, _ in zuege):
+        return {"fehler": "Das Gespräch braucht mindestens eine Antwort der KI."}
+    koepfe = {"nutzer": "Nutzer", "ki": "KI", "werkzeug": "Werkzeug", "ergebnis": "Ergebnis"}
+    text = "\n".join(f"### {koepfe[r]}\n{str(t).strip()}" for r, t in zuege) + "\n"
+    stempel = time.strftime("%Y%m%d_%H%M%S")
+    for ordner in (ORDNER / "gespraeche" / "gemerkt", ORDNER / "neu"):
+        ordner.mkdir(parents=True, exist_ok=True)
+        (ordner / f"gemerkt_{stempel}.txt").write_text(text, encoding="utf-8")
+    return {"ok": True, "meldung": "Gemerkt. Die KI lernt es beim nächsten 'Dazulernen'."}
+
+
+def server_starten(port=7860, netzwerk=False):
+    global APP
+    APP = App(geraet())
+    Handler.erlaubte_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    Handler.alle_hosts = netzwerk
+    server = ThreadingHTTPServer(("0.0.0.0" if netzwerk else "127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{port}"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=7860)
+    ap.add_argument("--kein-browser", action="store_true", help="Browser nicht automatisch öffnen")
+    ap.add_argument("--netzwerk", action="store_true",
+                    help="Auch für andere Geräte im Heimnetz erreichbar (ohne Anmeldung, siehe README!)")
+    args = ap.parse_args()
+    if args.netzwerk:
+        print("ACHTUNG: Jedes Gerät in deinem Netzwerk kann die KI jetzt ohne Anmeldung benutzen.\n"
+              "Nur im eigenen, vertrauenswürdigen Heimnetz verwenden, nie in fremden WLANs.")
+    server, url = server_starten(args.port, args.netzwerk)
+    print(f"Deine KI läuft: {url}   (Beenden mit Strg+C)")
+    if not args.kein_browser:
+        webbrowser.open(url)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

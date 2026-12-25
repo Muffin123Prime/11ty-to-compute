@@ -1,0 +1,10 @@
+def ist_primzahl(n):
+===
+Schreibe eine Python-Funktion, die eine Liste von Zahlen sortiert.
+===
+Was ist eine Variable?
+===
+<!DOCTYPE html>
+<html>
+===
+Die Hauptstadt von Deutschland ist

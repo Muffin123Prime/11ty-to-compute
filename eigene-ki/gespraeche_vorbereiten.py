@@ -17,9 +17,21 @@ Lege .txt-Dateien in den Ordner gespraeche/ in diesem Format:
     Nächste Antwort ...
 
 "===" trennt Gespräche. Ein Gespräch darf mehrere Nutzer/KI-Wechsel haben.
-Optional am Anfang eines Gesprächs: "### System" mit einer Anweisung.
 
-Die KI lernt dabei NUR die Antworten (die Fragen werden beim Lernen ausgeblendet).
+Werkzeuge benutzen lernt sie so (erste Zeile = Werkzeugname, danach die Eingabe):
+
+    ### Nutzer
+    Was ist 17 mal 23?
+    ### Werkzeug
+    rechnen
+    17*23
+    ### Ergebnis
+    391
+    ### KI
+    17 mal 23 ist 391.
+
+Die KI lernt dabei NUR ihre eigenen Teile (KI und Werkzeug). Fragen und Ergebnisse
+sieht sie, muss sie aber nicht selbst schreiben können.
 """
 
 import argparse
@@ -27,9 +39,9 @@ from pathlib import Path
 
 import numpy as np
 
-from gemeinsam import ARBEIT, ORDNER, meta_laden, token_typ, tokenizer_laden
+from gemeinsam import ARBEIT, MARKER, ORDNER, gespraech_kodieren, meta_laden, meta_speichern, token_typ, tokenizer_laden
 
-ROLLEN = {"nutzer": "nutzer", "ki": "ki", "system": "system"}
+ROLLEN = {r: r for r in MARKER}
 
 
 def gespraeche_lesen(text):
@@ -56,20 +68,14 @@ def main():
 
     tok = tokenizer_laden()
     typ = token_typ(tok.vocab_size)
-    ende = tok.sonder["<|ende|>"]
-    marker = {"nutzer": tok.sonder["<|nutzer|>"], "ki": tok.sonder["<|ki|>"],
-              "system": tok.sonder["<|system|>"]}
 
     ids, maske, anzahl = [], [], 0
     for datei in sorted(Path(args.quelle).rglob("*.txt")):
         for gespraech in gespraeche_lesen(datei.read_text(encoding="utf-8")):
             anzahl += 1
-            for rolle, inhalt in gespraech:
-                teil = [marker[rolle]] + tok.kodieren(inhalt) + [ende]
-                lernen = 1 if rolle == "ki" else 0
-                ids += teil
-                # Marker nicht lernen, aber Inhalt und <|ende|> der KI-Antwort schon
-                maske += [0] + [lernen] * (len(teil) - 1)
+            g_ids, g_maske = gespraech_kodieren(tok, gespraech)
+            ids += g_ids
+            maske += g_maske
     if not anzahl:
         raise SystemExit(f"Keine Gespräche in {args.quelle} gefunden.")
 
@@ -78,7 +84,7 @@ def main():
     meta = meta_laden()
     meta["chat_gespraeche"] = anzahl
     meta["chat_tokens"] = len(ids)
-    (ARBEIT / "meta.json").write_text(__import__("json").dumps(meta, indent=2), encoding="utf-8")
+    meta_speichern(meta)
     print(f"{anzahl} Gespräche, {len(ids)} Tokens vorbereitet.")
     print("Nächster Schritt: python trainieren.py --modus chat")
 

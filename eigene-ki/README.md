@@ -1,21 +1,20 @@
-# Eigene KI – komplett selbst gebaut, komplett offline
+# Meine KI – komplett selbst gebaut, komplett offline
 
 Eine Sprach-KI nach dem Transformer-Prinzip (dieselbe Bauart wie große Chat-KIs),
-**von Grund auf selbst geschrieben**:
+**von Grund auf selbst geschrieben**. Sie baut auf **keiner anderen KI** auf und
+lädt keine fremden Modelle. Am Anfang weiß sie nichts. Alles, was sie kann, lernt
+sie aus dem Material, das **du** ihr gibst. Sie hat auch keine eingebauten Regeln
+und keine vorgegebene Persönlichkeit. Sie wird so, wie das Material ist, aus dem sie lernt.
 
-- eigener Tokenizer (`tokenizer.py`)
-- eigenes neuronales Netz (`modell.py`)
-- eigenes Training (`trainieren.py`)
-- eigenes Chat-Programm und Browser-Oberfläche (`chatten.py`, `oberflaeche.py`)
-- Dazulernen aus neuen Dateien (`dazulernen.py`)
+- **Desktop-App** (eigenes Fenster) und **im Browser** nutzbar
+- **Keine Anmeldung.** Sie ist nur für dich und läuft nur auf deinem PC.
+- **Wissen sehen:** pro Themenbereich, wie gut sie ihn kann und was ihr noch fehlt
+- **Lernmaterial in Gigabytes:** Ordner anmelden oder Dateien hochladen
+- **Dazulernen:** auch aus deinen Korrekturen im Chat
+- **Werkzeuge:** Grundlage für später (PC steuern, Browser, …), wie bei Claude oder ChatGPT
 
-Sie baut auf **keiner anderen KI** auf und lädt keine fremden Modelle. Am Anfang
-weiß sie nichts. Alles, was sie kann, lernt sie aus dem Material, das **du** ihr gibst.
-Kein Programm hier baut eine Verbindung ins Internet auf. Die Browser-Oberfläche läuft nur
-auf `127.0.0.1`, also nur auf deinem eigenen Rechner.
-
-Einzige Bausteine von außen sind **PyTorch** und **NumPy**. Das sind Rechen-Bibliotheken
-(Mathe auf der Grafikkarte), keine KI-Modelle.
+Von außen kommen nur **PyTorch** und **NumPy** (Rechen-Bibliotheken, keine KI) und
+optional **pywebview** (für das App-Fenster).
 
 ---
 
@@ -25,171 +24,150 @@ Wie gut die KI wird, hängt an drei Dingen: **Grafikkarte, Menge des Lernmateria
 
 | Größe    | Parameter  | Grafikkarte (VRAM) | Richtwert Training | Was du erwarten kannst |
 |----------|-----------:|--------------------|--------------------|------------------------|
-| `test`   | ~2 Mio.    | keine (CPU)        | Minuten            | Nur zum Ausprobieren, schreibt "codeähnliches" Zeug |
+| `test`   | ~2 Mio.    | keine (CPU)        | Minuten            | Nur zum Ausprobieren |
 | `klein`  | ~30 Mio.   | ab 6–8 GB          | 1–2 Tage           | Richtige Python-Syntax, einfache Funktionen |
 | `mittel` | ~95 Mio.   | ab 12 GB           | 3–7 Tage           | Brauchbare kurze Funktionen, versteht einfache Anfragen |
-| `gross`  | ~320 Mio.  | ab 24 GB           | 2–4 Wochen         | Deutlich besser, kann einfache Aufgaben lösen und erklären |
+| `gross`  | ~320 Mio.  | ab 24 GB           | 2–4 Wochen         | Deutlich besser, löst und erklärt einfache Aufgaben |
 | `riesig` | ~700 Mio.  | 48 GB / 2 Karten   | 1–2 Monate         | Das Beste, was zu Hause machbar ist |
 
 Die Zeiten sind grobe Richtwerte für ein Training mit genug Material.
 
-**Was sie nicht können wird:** das Niveau von ChatGPT oder Claude. Solche Modelle sind
-etwa tausendmal größer und werden auf Tausenden Grafikkarten trainiert. Deine KI wird ein
-kleiner, aber **echter und eigener** Helfer. Je mehr gutes Material und Zeit, desto besser.
+Das Niveau von ChatGPT oder Claude erreicht sie nicht. Solche Modelle sind etwa tausendmal
+größer und laufen auf Tausenden Grafikkarten. Deine KI wird ein kleiner, aber **echter und
+eigener** Helfer.
 
-Faustregel für das Material: Die KI sollte mindestens **20 Tokens pro Parameter** sehen.
-1 GB Code ergibt etwa 300 Mio. Tokens.
-
-- `klein` → ab ca. 2 GB Material
-- `mittel` → ab ca. 6 GB
-- `gross` → 20 GB und mehr
-
-Weniger geht auch. Dann wiederholt sie das Material öfter und lernt es eher auswendig.
+Faustregel: Sie sollte etwa **20 Tokens pro Parameter** sehen. 1 GB Code ergibt etwa
+300 Mio. Tokens. Die App zeigt dir genau an, wie weit sie ist und was fehlt.
 
 ---
 
-## 1. Einrichten (einmalig, auf deinem Rechner)
+## 1. Einrichten (einmalig)
 
-1. **Python 3.10 oder neuer** installieren (python.org). Unter Windows bei der Installation
-   "Add Python to PATH" anhaken.
-2. **PyTorch mit Grafikkarten-Unterstützung** installieren. Den passenden Befehl zeigt
-   pytorch.org unter "Get Started". Für NVIDIA-Karten zum Beispiel:
+1. **Python 3.10 oder neuer** installieren (python.org). Unter Windows "Add Python to PATH" anhaken.
+2. **PyTorch für deine Grafikkarte** installieren. Den Befehl zeigt pytorch.org unter
+   "Get Started". Für NVIDIA zum Beispiel:
    ```
    pip install torch --index-url https://download.pytorch.org/whl/cu124
-   pip install numpy
+   pip install numpy pywebview
    ```
-3. Prüfen, ob die Grafikkarte erkannt wird:
+3. **Verknüpfung auf den Desktop:**
    ```
-   python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+   python verknuepfung_erstellen.py
    ```
-   Steht da `True` und der Name deiner Karte, passt alles.
 
 Ab hier brauchst du **kein Internet mehr**.
 
----
+## 2. Starten
 
-## 2. Lernmaterial sammeln
+| So | Wie |
+|---|---|
+| Desktop-App | Doppelklick auf **Meine KI** (Desktop) oder `Meine KI.bat` (Linux/Mac: `start.sh`) |
+| Im Browser | `Meine KI im Browser.bat` oder `python app.py`, dann http://127.0.0.1:7860 |
 
-Alles in den Ordner `daten/` legen, auch mit Unterordnern. Benutzt werden Text- und
-Code-Dateien (`.py`, `.js`, `.html`, `.md`, `.txt` und viele mehr).
-
-Gute Quellen, alle von Menschen geschrieben:
-
-- **Dein eigener Code** und Code, den du auf dem Rechner hast
-- **Die Python-Standardbibliothek**: liegt schon auf deinem Rechner, im Ordner, den
-  `python -c "import sysconfig; print(sysconfig.get_paths()['stdlib'])"` anzeigt
-- **Installierte Pakete** (`site-packages`): auch viel echter Code
-- **Open-Source-Projekte**: einmal mit `git clone` herunterladen, danach offline
-- **Dokumentation** als Text, zum Beispiel die Python-Doku als Download
-- **Deutsche Texte**, damit sie gut Deutsch kann: Bücher von Projekt Gutenberg,
-  ein Wikipedia-Abzug (dumps.wikimedia.org)
-
-Wenn du Material einmal herunterlädst, ist das keine Verbindung zu einer anderen KI.
-Das sind nur Texte und Code von Menschen.
-
-```
-python daten_vorbereiten.py
-```
-Mehrere Ordner auf einmal: `python daten_vorbereiten.py --quelle daten --quelle D:/code`
+Beides ist dieselbe App. Du kannst auch beides gleichzeitig offen haben.
 
 ---
 
-## 3. Vortraining – die KI lernt Sprache und Code
+## 3. Die App
 
-```
-python trainieren.py --groesse mittel
-```
+**Chat:** Hier redest du mit ihr. Unter jeder Antwort gibt es zwei Knöpfe:
+- **Gut so, merken:** Die Antwort wird als Lernmaterial gespeichert.
+- **Korrigieren & merken:** Du schreibst, wie die Antwort hätte lauten sollen.
 
-- Alle 250 Schritte wird geprüft und gespeichert (`modelle/basis.pt`).
-- Der **Prüf-Fehler** sollte sinken. Ab etwa 2,0 schreibt sie ordentlichen Code, unter 1,5 wird es richtig gut.
-- **Strg+C** beendet das Training und speichert den Stand.
-- Weitermachen: `python trainieren.py --weiter`
-- Mehr Schritte: `python trainieren.py --weiter --schritte 20000`
-- Fehler "out of memory": kleinere `--batch` (z. B. `--batch 8`) und dafür größere `--akkum` (z. B. `--akkum 8`).
-- Unter Linux mit Grafikkarte schneller: `--compile`
+Beides lernt sie beim nächsten "Dazulernen". Gespräche werden nur in deinem Browser bzw. Fenster gespeichert.
 
-Ausprobieren, auch während des Trainings in einem zweiten Fenster:
-```
-python chatten.py --weiterschreiben
-Du: def ist_primzahl(n):
-```
+**Wissen:** Hier siehst du, was sie weiß und was ihr fehlt.
+- Pro Bereich (Python, Web, Text Deutsch, …): wie gut sie ihn kann. Gemessen an
+  Prüfmaterial, das sie nie gelernt hat, also ehrlich und ohne Schummeln.
+- **Was ihr noch fehlt:** konkrete Hinweise, zum Beispiel "Kaum deutscher Text",
+  "Training erst zu 30 % durch" oder "Gesprächs-Training fehlt".
+- **Entwicklung** über das Training hinweg.
+- **Wissensproben:** feste Aufgaben aus `proben.txt`, jeweils "früher" und "jetzt"
+  nebeneinander. Die Aufgaben kannst du selbst ändern.
+
+**Lernmaterial:**
+- **Ordner anmelden** (am besten für Gigabytes, es wird nichts kopiert) oder Dateien/Ordner
+  **hochladen** (landen in `daten/hochgeladen`).
+- **Material vorbereiten:** Danach siehst du, wie viel pro Bereich da ist.
+- **Lerngespräche:** aus Code erzeugen oder selbst schreiben (`gespraeche/`, Format in `_vorlage.muster`).
+- **Dazulernen:** alles aus `neu/` nachtrainieren.
+
+**Training:** Vortraining starten oder fortsetzen, Gesprächs-Training, Stopp,
+Fortschritt, Restzeit, Lernkurve und Protokoll.
+
+**Werkzeuge:** welche Fähigkeiten sie benutzen kann (siehe unten).
+
+### Typischer Ablauf
+
+1. Lernmaterial: Ordner anmelden, dann **Material vorbereiten**
+2. Training: **Vortraining starten** (Größe passend zur Grafikkarte)
+3. Lernmaterial: **Gespräche aus Code erzeugen**, dazu eigene Gespräche schreiben.
+   Werkzeuge: **Werkzeug-Übungen erzeugen**. Danach **Gespräche vorbereiten**.
+4. Training: **Gesprächs-Training starten**
+5. Chatten, Antworten merken oder korrigieren, ab und zu **Dazulernen**
+6. Mehr Material dazu: wieder vorbereiten und **Weitertrainieren**
+
+Während das Training läuft, kannst du weiter chatten. Die App nimmt automatisch immer
+den neuesten gespeicherten Stand.
 
 ---
 
-## 4. Gesprächs-Training – die KI lernt zu antworten
+## Wichtig zur Sicherheit (keine Anmeldung)
 
-Nach dem Vortraining kann sie nur "weiterschreiben". Damit sie auf Fragen antwortet, braucht
-sie Beispielgespräche. Format: siehe `gespraeche/_vorlage.muster`.
+Die App läuft nur auf `127.0.0.1`, also nur auf deinem PC. Andere Geräte kommen nicht
+heran, und Webseiten, die du im Browser offen hast, werden abgewiesen. Eine Seite im
+Internet kann deine KI also nicht heimlich benutzen.
 
-**Automatisch aus Code** (tausende Gespräche, ohne fremde KI):
+`python app.py --netzwerk` macht sie im **Heimnetz** erreichbar, zum Beispiel vom Handy.
+Dann kann aber **jedes Gerät in deinem WLAN** sie ohne Anmeldung benutzen. Das sollte
+man nur im eigenen Netz tun, und **nicht mehr**, sobald sie Werkzeuge hat, die den PC steuern.
+
+---
+
+## Werkzeuge (Grundlage für PC- und Browser-Steuerung)
+
+Jede Datei in `werkzeuge/` ist eine Fähigkeit. Mitgeliefert sind zwei harmlose Beispiele:
+`rechnen` (rechnet genau) und `uhrzeit`.
+
+Die KI entscheidet bei jeder Antwort selbst, ob sie direkt antwortet oder erst ein
+Werkzeug benutzt. Das lernt sie aus Gesprächen mit `### Werkzeug` / `### Ergebnis`
+(siehe Vorlage). Jedes Werkzeug kann mit `uebungen()` seine eigenen Übungsgespräche erzeugen.
+
+Neue Werkzeuge sind einfach neue Dateien, ohne Änderung am Modell. Für die Zukunft sind
+im Tokenizer schon Plätze reserviert. Für PC-Steuerung oder Browser musst du die KI
+deshalb nicht neu trainieren, sondern nur Übungsgespräche dazulernen lassen.
+Werkzeuge, die etwas am PC verändern, bekommen `BESTAETIGEN = True`: Dann fragt die
+App vor jedem Aufruf nach.
+
+---
+
+## Für Fortgeschrittene: alles auch im Terminal
+
 ```
+python daten_vorbereiten.py [--quelle D:/code]
+python trainieren.py --groesse mittel        (--weiter, --schritte, --batch, --akkum, --compile)
 python gespraeche_aus_code.py --quelle daten
-```
-Daraus entstehen Paare wie "Schreibe eine Funktion, die …" mit dem echten Code als Antwort
-und "Was macht dieser Code?" mit der echten Beschreibung als Antwort.
-
-**Selbst geschrieben**: Je mehr eigene Gespräche du schreibst, desto mehr antwortet sie
-so, wie du es willst. Das gilt auch für Persönlichkeit, Sprache und Stil. Lege dafür einfach
-`.txt`-Dateien in `gespraeche/`.
-
-```
+python werkzeug_uebungen.py
 python gespraeche_vorbereiten.py
 python trainieren.py --modus chat
-```
-Ergebnis: `modelle/chat.pt`
-
----
-
-## 5. Benutzen
-
-Im Terminal:
-```
+python wissen.py                              (Wissensstand im Terminal)
+python dazulernen.py
 python chatten.py
 ```
 
-Im Browser:
-```
-python oberflaeche.py
-```
-Dann `http://127.0.0.1:7860` öffnen.
-
----
-
-## 6. Dazulernen
-
-1. Neue Dateien in `neu/` legen: Code, Texte oder Gespräche im Gesprächs-Format.
-2. `python dazulernen.py`
-
-Die KI trainiert mit dem neuen Material weiter. Dabei mischt sie altes Material dazu,
-damit sie nichts vergisst. Vorher wird automatisch eine Sicherung angelegt
-(`modelle/sicherung_…`). Die gelernten Dateien wandern nach `gelernt/`.
-
-Wichtig: Sie lernt nicht *während* eines Gesprächs, sondern in diesem Lernschritt.
-Genauso funktioniert das auch bei großen KIs.
-
----
-
-## Wie das Ganze funktioniert (kurz)
-
-1. **Tokenizer**: zerlegt Text in Stücke und gibt jedem eine Nummer. Er lernt selbst, welche
-   Stücke häufig sind (z. B. `" return"`).
-2. **Modell**: bekommt eine Folge von Nummern und sagt für jede Stelle voraus, welche Nummer
-   als Nächstes kommt.
-3. **Training**: Am Anfang rät das Modell zufällig. Bei jedem Schritt vergleicht es seine
-   Vorhersage mit dem echten nächsten Token und stellt seine Millionen Zahlen (Parameter)
-   ein kleines Stück besser ein. Nach Millionen solcher Schritte hat es Muster gelernt:
-   Grammatik, Code-Struktur, Zusammenhänge.
-4. **Antworten**: Das Modell sagt immer wieder das nächste Token voraus, bis es `<|ende|>` erzeugt.
+Bei "out of memory": kleinere `--batch` (z. B. 8) und dafür größere `--akkum` (z. B. 8).
 
 | Datei | Aufgabe |
 |---|---|
+| `app.py`, `web/` | Die App (Server nur auf deinem PC und Oberfläche) |
+| `desktop.py` | Startet die App als eigenes Fenster |
 | `tokenizer.py` | Text ⇄ Zahlen, lernt seinen Wortschatz selbst |
 | `modell.py` | Der Transformer (Attention, RoPE, RMSNorm, SwiGLU) |
-| `daten_vorbereiten.py` | Lernmaterial einlesen und umwandeln |
+| `denken.py` | Antwort-Ablauf: antworten oder Werkzeug benutzen |
 | `trainieren.py` | Vortraining und Gesprächs-Training |
-| `gespraeche_aus_code.py` | Übungsgespräche aus Code erzeugen |
-| `gespraeche_vorbereiten.py` | Gespräche für das Training umwandeln |
-| `chatten.py` | Chat im Terminal |
-| `oberflaeche.py` | Chat im Browser (nur lokal) |
+| `wissen.py` | Misst den Wissensstand, Hinweise, was fehlt |
+| `daten_vorbereiten.py` | Lernmaterial einlesen und nach Bereichen erfassen |
+| `gespraeche_*.py`, `werkzeug_uebungen.py` | Lerngespräche erzeugen und vorbereiten |
 | `dazulernen.py` | Neues Material nachtrainieren |
-| `gemeinsam.py` | Hilfsfunktionen |
+| `werkzeuge/` | Fähigkeiten der KI |
+| `proben.txt` | Deine Wissensproben |

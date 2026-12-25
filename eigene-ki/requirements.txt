@@ -1,4 +1,4 @@
-# Nur zwei Bausteine: PyTorch (Rechnen mit der Grafikkarte) und NumPy (Zahlen-Dateien).
-# Beides sind Rechen-Bibliotheken, keine KI-Modelle.
-torch>=2.3
-numpy
+# Nur Rechen-Bibliotheken, keine KI-Modelle:
+torch>=2.3      # Rechnen auf der Grafikkarte (Installationsbefehl siehe README)
+numpy           # Zahlen-Dateien
+pywebview       # optional: echtes Desktop-Fenster (sonst Edge/Chrome im App-Modus)
