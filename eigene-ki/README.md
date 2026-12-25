@@ -43,17 +43,22 @@ Faustregel: Sie sollte etwa **20 Tokens pro Parameter** sehen. 1 GB Code ergibt 
 
 ## 1. Einrichten (einmalig)
 
-1. **Python 3.10 oder neuer** installieren (python.org). Unter Windows "Add Python to PATH" anhaken.
-2. **PyTorch für deine Grafikkarte** installieren. Den Befehl zeigt pytorch.org unter
-   "Get Started". Für NVIDIA zum Beispiel:
-   ```
-   pip install torch --index-url https://download.pytorch.org/whl/cu124
-   pip install numpy pywebview
-   ```
-3. **Verknüpfung auf den Desktop:**
-   ```
-   python verknuepfung_erstellen.py
-   ```
+**Windows, der einfache Weg:** Doppelklick auf **`Einrichten.bat`**. Das Programm
+
+- prüft, ob Python da ist, und öffnet sonst die Download-Seite
+  (bei der Installation **"Add python.exe to PATH"** anhaken, danach `Einrichten.bat` noch einmal starten),
+- erkennt, ob dein PC eine NVIDIA-Grafikkarte hat, und installiert die passende PyTorch-Version,
+- installiert NumPy und pywebview,
+- legt die Verknüpfung **"Meine KI"** auf den Desktop
+- und zeigt am Ende, womit dein PC rechnet (Grafikkarte oder Prozessor).
+
+**Von Hand (oder Linux/Mac):**
+```
+pip install torch --index-url https://download.pytorch.org/whl/cu124   (NVIDIA)
+pip install torch                                                     (ohne NVIDIA)
+pip install numpy pywebview
+python verknuepfung_erstellen.py
+```
 
 Ab hier brauchst du **kein Internet mehr**.
 
