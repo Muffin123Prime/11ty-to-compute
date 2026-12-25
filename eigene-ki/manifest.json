@@ -1,5 +1,5 @@
 {
- "version": "2026.12.25-2022",
+ "version": "2026.12.25-2035",
  "dateien": {
   "aktualisieren.py": "f657980a50ea0c381a97f4dc2fd18a160a09005e8bcbebde39cff20bdacb34d4",
   "app.py": "8dc51bea608f506fadf9291ffe590b309e11f80e525946957e19d13c3e86b158",
@@ -7,7 +7,7 @@
   "daten_vorbereiten.py": "0a91c0c3102f64524dcea25040d15ca1d740e777945fa136d8bc8347d28a035a",
   "dazulernen.py": "7f0bcad78bd9c38e78e919cf646f32132f7ab745f235b0ac761c2350e3de6989",
   "denken.py": "3725ffceca2b5ca63ceb5e9d2bef74882dff15ba5ef49374f34ab96fb01607fe",
-  "desktop.py": "60100ac9d43f369a9c5458d3c3b790d8dcd727342856c24a13e1a41d77d915f6",
+  "desktop.py": "e469063d87d2c301d3b2318263369b508ce3e382a611f8f828692be335ea437e",
   "gemeinsam.py": "827a6cc9539f4c89f90e2c992214f3dd1b7fe23ffe7f9e3935e46a0c9af3cbb6",
   "gespraeche_aus_code.py": "3bbff18fd35f72322381f63124c7b4058030c51a58f1505794e7ad861818f837",
   "gespraeche_vorbereiten.py": "2a8c4f76c34477c1e3b01b20f36e05b447003e828686f3958e13263431f844b2",
@@ -24,9 +24,9 @@
   "Meine KI im Browser.bat": "46d131f2d7f8b1c17af24388d192176c9bbb042aa7129b44983af3810b8f1aee",
   "Meine KI.bat": "3c1afe4a938f511f49f8d316f4012f46509f4bbe6ecc281f2a7216e537c498a5",
   "start.sh": "d916b72e633473a24d0de385e9fd0ae78510155e59d29e3fe4d785df9e154505",
-  "web/index.html": "2e43fbbfc37c19da4cad91fe37084bb26c558ebd9c7a6b24751c130d3bb327da",
-  "web/laden.html": "1b57f13c47ecd1a2f496403f4466789b04e71380ab9f2cb96086b5c59d6a2f3d",
-  "web/app.js": "e04281a7832a9e735f12bbe379c56daf902ff84ead4e18168de5fe1aa6ce8e1b",
+  "web/index.html": "ad4d4fca8d64e0f5b3051eaa065373417de7b2933a999a1764643a22d9190f14",
+  "web/laden.html": "9d4c6e5ca319b5b4adbd10b6d40870419565a0af19e504d09995258cf5535dbc",
+  "web/app.js": "e1afd47811cee39f0a7b94c0c7dffcaa02b74f623055fb5479832f222e1ef9a8",
   "web/stil.css": "a8eee96ab7ec91aa3b3dc8bb39a89de52692167f1433a5894b1855d92681bf5a",
   "werkzeuge/__init__.py": "05b7b773e2b2057e02de02d775b1432876eeb3098d47b8ca2730e7cc9574fc85",
   "werkzeuge/oberflaeche.py": "6f1d8ede45362921e6fdfd2ef71991898e047d85b69bb5548c7bd80f24a84af5",

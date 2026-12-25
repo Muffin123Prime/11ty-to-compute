@@ -77,7 +77,14 @@ def app_fenster_oeffnen(url):
     # wir merken, wann es geschlossen wird.
     profil = Path(tempfile.gettempdir()) / "meine-ki-fenster"
     return subprocess.Popen([programm, f"--app={url}/", f"--user-data-dir={profil}", "--no-first-run",
-                             "--no-default-browser-check", "--window-size=1280,860"])
+                             "--no-default-browser-check", "--disable-features=Translate", "--window-size=1280,860"])
+
+
+LETZTER_KONTAKT = [time.time()]
+
+
+def kontakt():
+    LETZTER_KONTAKT[0] = time.time()
 
 
 class StartSeite(BaseHTTPRequestHandler):
@@ -95,6 +102,7 @@ class StartSeite(BaseHTTPRequestHandler):
         self.wfile.write(roh)
 
     def do_GET(self):
+        kontakt()
         pfad = urlparse(self.path).path
         if pfad == "/ich_bin_meine_ki":
             return self._senden(200, b"ja", "text/plain")
@@ -139,6 +147,22 @@ def port_waehlen():
             except OSError:
                 continue
     raise SystemExit("Kein freier Port zwischen 7860 und 7869.")
+
+
+def warten_bis_niemand_mehr_da(app, ruhe=300):
+    """Beendet die App, wenn 5 Minuten lang kein Fenster mehr da war und sie nichts zu tun hat.
+    (Versteckte/minimierte Fenster melden sich seltener, darum die großzügige Zeit.)"""
+    while True:
+        time.sleep(5)
+        try:
+            beschaeftigt = app.lernen_aktiv() or app.APP.aufgaben.zustand().get("laeuft")
+        except Exception:
+            beschaeftigt = False
+        if beschaeftigt:
+            kontakt()
+        elif time.time() - LETZTER_KONTAKT[0] > ruhe:
+            print(time.strftime("%H:%M:%S"), "Kein Fenster mehr offen, beende.")
+            return
 
 
 def updates_holen(hoechstens=10):
@@ -192,17 +216,23 @@ def main():
         start_status("Lädt das Gehirn …")
         import app   # lädt PyTorch, das dauert ein paar Sekunden
         app.vorbereiten(port)
-        server.RequestHandlerClass = app.Handler   # ab jetzt antwortet die richtige App
+        class MitKontakt(app.Handler):
+            def handle_one_request(self):
+                kontakt()
+                super().handle_one_request()
+
+        server.RequestHandlerClass = MitKontakt   # ab jetzt antwortet die richtige App
         start_status("Bereit")
         if mit_webview:
             mit_pywebview(url)
-        elif fenster is not None:
-            fenster.wait()
         else:
-            webbrowser.open(url)
-            print(f"Im Browser geöffnet: {url}  (Beenden mit Strg+C)")
-            while True:
-                time.sleep(3600)
+            if fenster is None:
+                webbrowser.open(url)
+                print(f"Im Browser geöffnet: {url}  (Beenden mit Strg+C)")
+            # Nicht auf das Edge-Programm warten: Läuft Edge schon (auch unsichtbar im Hintergrund),
+            # kehrt es sofort zurück, obwohl das Fenster offen ist. Stattdessen läuft die App,
+            # solange ein Fenster sich meldet (alle 15 s) oder sie gerade lernt.
+            warten_bis_niemand_mehr_da(app)
     except KeyboardInterrupt:
         pass
     except Exception:
@@ -214,10 +244,7 @@ def main():
             startdiagnose.fertig()
         except Exception:
             pass
-        if fenster is not None:
-            fenster.wait()   # Fenster offen lassen, damit du den Fehler lesen kannst
-        else:
-            time.sleep(600)
+        time.sleep(600)   # Fehler 10 Minuten lang im Fenster anzeigen
     finally:
         server.shutdown()
 

@@ -91,6 +91,23 @@ jobs:
           "--- Status"; try { Invoke-RestMethod http://127.0.0.1:7860/api/status | ConvertTo-Json -Depth 1 } catch { $_.Exception.Message }
           Copy-Item "$app\arbeit\*.log" . -ErrorAction SilentlyContinue
           if (-not $bereit) { exit 1 }
+      - name: Zweiter Start, während Edge mit dem App-Profil noch läuft
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\MeineKI\app"
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force   # App weg, Edge-Fenster bleibt
+          Start-Sleep 3
+          "Edge-Prozesse noch da: " + @(Get-Process msedge -ErrorAction SilentlyContinue).Count
+          Start-Process -FilePath "$env:LOCALAPPDATA\MeineKI\python\pythonw.exe" -ArgumentList "`"$app\desktop.py`"" -WorkingDirectory $app
+          $bereit = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep 3
+            try { $r = Invoke-WebRequest http://127.0.0.1:7860/bereit.gif -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { "BEREIT nach $($i*3) s"; $bereit = $true; break } } catch {}
+          }
+          Start-Sleep 60
+          try { $r = Invoke-WebRequest http://127.0.0.1:7860/bereit.gif -UseBasicParsing -TimeoutSec 3; "Nach 60 s noch da: $($r.StatusCode)" } catch { "Nach 60 s WEG: $($_.Exception.Message)"; $bereit = $false }
+          "--- start.log"; Get-Content "$app\arbeit\start.log" -ErrorAction SilentlyContinue
+          if (-not $bereit) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

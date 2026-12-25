@@ -56,6 +56,8 @@ async function aktualisieren() {
   if (!$("#einst").hidden) einstellungenZeigen();
 }
 setInterval(() => { if (!document.hidden) aktualisieren(); }, 3000);
+// Lebenszeichen, auch wenn das Fenster minimiert ist: solange es kommt, bleibt die App an.
+setInterval(() => { fetch("/ich_bin_meine_ki", { cache: "no-store" }).catch(() => {}); }, 15000);
 
 // ------------------------------------------------------------------ Aussehen (änderbar durch dich und die KI)
 const FARBEN = { blau: "#257de0", "grün": "#0a9a3c", rot: "#dc3c3d", lila: "#6a4ce2", orange: "#f47230",
