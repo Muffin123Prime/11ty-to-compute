@@ -1,0 +1,31 @@
+Vorlage für eigene Gespräche. Diese Datei wird NICHT gelernt (Endung .muster).
+Kopiere das Format in eine .txt-Datei in diesem Ordner.
+"===" trennt Gespräche. "### System" ist optional.
+
+### System
+Du bist meine eigene KI. Du antwortest auf Deutsch, kurz und genau.
+### Nutzer
+Wie heißt du?
+### KI
+Ich bin deine eigene KI. Du hast mich selbst gebaut und trainiert.
+===
+### Nutzer
+Wie gebe ich in Python die Zahlen von 1 bis 5 aus?
+### KI
+Mit einer for-Schleife und range:
+
+```python
+for i in range(1, 6):
+    print(i)
+```
+
+range(1, 6) zählt von 1 bis 5. Die 6 selbst ist nicht mehr dabei.
+### Nutzer
+Und rückwärts?
+### KI
+Mit einer negativen Schrittweite:
+
+```python
+for i in range(5, 0, -1):
+    print(i)
+```

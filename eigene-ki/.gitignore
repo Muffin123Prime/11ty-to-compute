@@ -1,0 +1,10 @@
+# Große Dateien, die beim Arbeiten entstehen, nicht ins Repository
+arbeit/
+modelle/
+__pycache__/
+daten/*
+!daten/LIESMICH.txt
+neu/*
+!neu/LIESMICH.txt
+gelernt/*
+!gelernt/LIESMICH.txt

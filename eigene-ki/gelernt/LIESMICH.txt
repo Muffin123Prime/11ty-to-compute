@@ -1,0 +1,1 @@
+Hierhin verschiebt dazulernen.py die Dateien, die die KI schon gelernt hat.

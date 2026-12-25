@@ -1,0 +1,2 @@
+Lege hier neues Material ab, das die KI dazulernen soll.
+Danach: python dazulernen.py

@@ -1,0 +1,4 @@
+# Nur zwei Bausteine: PyTorch (Rechnen mit der Grafikkarte) und NumPy (Zahlen-Dateien).
+# Beides sind Rechen-Bibliotheken, keine KI-Modelle.
+torch>=2.3
+numpy

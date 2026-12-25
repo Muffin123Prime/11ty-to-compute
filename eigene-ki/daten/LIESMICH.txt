@@ -1,0 +1,2 @@
+Lege hier dein Lernmaterial ab: Text- und Code-Dateien, auch in Unterordnern.
+Danach: python daten_vorbereiten.py
