@@ -9,9 +9,14 @@ Anfragen von fremden Webseiten werden abgewiesen, damit keine Webseite, die du
 gerade offen hast, heimlich deine KI benutzen oder steuern kann.
 """
 
+import startdiagnose   # zeigt beim Start, woran es gerade hängt (vor dem langsamen PyTorch-Import)
+
+startdiagnose.beginnen()
+startdiagnose.schritt("Lade die Rechen-Bibliothek (PyTorch) …")
+
 import argparse
-import json
 import base64
+import json
 import mimetypes
 import os
 import re
@@ -24,6 +29,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import torch  # noqa: E402,F401  (einzeln, damit man sieht, ob es daran hängt)
+
+startdiagnose.schritt("Lade die App …")
 import werkzeuge
 import wissen
 from werkzeuge import oberflaeche
@@ -606,7 +614,11 @@ def laeuft_schon(port):
 def vorbereiten(port=7860, netzwerk=False):
     """App-Zustand anlegen (ohne Server). desktop.py hängt den Handler an seinen schon laufenden Server."""
     global APP
-    APP = App(geraet())
+    startdiagnose.schritt("Prüfe die Grafikkarte …")
+    dev = geraet()
+    startdiagnose.schritt("Fast fertig …")
+    APP = App(dev)
+    startdiagnose.fertig()
     Handler.erlaubte_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     Handler.alle_hosts = netzwerk
 

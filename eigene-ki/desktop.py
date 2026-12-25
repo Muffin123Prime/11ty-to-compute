@@ -114,7 +114,6 @@ class StartSeite(BaseHTTPRequestHandler):
 
 def start_status(text, fehler=False):
     StartSeite.zustand = {"text": text, "fehler": fehler}
-    print(text)
 
 
 def antwortet(port, pfad):
@@ -142,10 +141,36 @@ def port_waehlen():
     raise SystemExit("Kein freier Port zwischen 7860 und 7869.")
 
 
+def updates_holen(hoechstens=10):
+    """Neue Programmversion holen, aber nie länger als ein paar Sekunden warten (langsames Netz, kein Netz)."""
+    try:
+        import aktualisieren
+        if not aktualisieren.an():
+            return
+    except Exception as e:
+        print("Updates nicht möglich:", e)
+        return
+    start_status("Suche nach Updates …")
+
+    def holen():
+        try:
+            neu = aktualisieren.installieren(timeout=4, melden=start_status)
+            print("Update:", neu or "alles aktuell")
+        except Exception as e:
+            print("Update fehlgeschlagen:", e)
+
+    t = threading.Thread(target=holen, daemon=True)
+    t.start()
+    t.join(hoechstens)
+    if t.is_alive():
+        print("Update dauert zu lange, starte ohne.")
+
+
 def main():
     (ORDNER / "arbeit").mkdir(exist_ok=True)
     if sys.stdout is None:   # pythonw (Doppelklick): Ausgaben und Fehler in eine Datei
         sys.stdout = sys.stderr = open(ORDNER / "arbeit" / "start.log", "w", encoding="utf-8", buffering=1)
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), "Start", sys.version, sys.executable)
     port, schon_offen = port_waehlen()
     url = f"http://127.0.0.1:{port}"
     try:
@@ -163,14 +188,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     fenster = None if mit_webview else app_fenster_oeffnen(url)   # sofort sichtbar: Ladebildschirm
     try:
-        import aktualisieren
-        if aktualisieren.an():
-            start_status("Suche nach Updates …")
-            try:
-                if aktualisieren.installieren(timeout=4, melden=start_status):
-                    time.sleep(1)
-            except Exception as e:
-                print("Update fehlgeschlagen:", e)
+        updates_holen()
         start_status("Lädt das Gehirn …")
         import app   # lädt PyTorch, das dauert ein paar Sekunden
         app.vorbereiten(port)
@@ -189,7 +207,13 @@ def main():
         pass
     except Exception:
         fehler = traceback.format_exc()
+        print(fehler)
         start_status(fehler[-2000:], fehler=True)
+        try:
+            import startdiagnose
+            startdiagnose.fertig()
+        except Exception:
+            pass
         if fenster is not None:
             fenster.wait()   # Fenster offen lassen, damit du den Fehler lesen kannst
         else:

@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<div class="mitte"><div class="logo"></div><div id="text">Wird gestartet …</div>
+<div class="mitte"><div class="logo"></div><div id="text" style="white-space:pre-wrap">Wird gestartet …</div>
   <pre id="fehler" hidden></pre></div>
 <script>
   // Diese Seite kommt vom App-Server, solange er noch lädt. Sobald er fertig ist, lädt sie die App.
@@ -33,7 +33,7 @@
         fehlerBox.textContent = st.text; fehlerBox.hidden = false;
         return;
       }
-      text.textContent = st.text + (++versuche > 240 ? " (dauert länger als sonst)" : "");
+      text.textContent = st.text;
     } catch { text.textContent = "Wird gestartet …"; }
     setTimeout(pruefen, 500);
   }
