@@ -46,15 +46,15 @@ FunctionEnd
 
 !macro BeendeLaufende WAS
   ; Läuft Meine KI noch (Fenster offen oder sie lernt gerade)? Dann sind ihre Dateien gesperrt.
-  nsExec::ExecToStack `powershell -NoProfile -Command "@(Get-Process | Where-Object { $$_.Path -like '$INSTDIR\python\*' }).Count"`
+  ; PowerShell gibt die Anzahl als Exit-Code zurück (sicherer als Text zu vergleichen).
+  nsExec::Exec `powershell -NoProfile -NonInteractive -Command "exit @(Get-Process | Where-Object { $$_.Path -like '$INSTDIR\python\*' }).Count"`
   Pop $0
-  Pop $1
-  ${If} $1 != ""
-  ${AndIf} $1 != "0"
-  ${AndIf} $1 != "0$\r$\n"
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Meine KI ist noch offen oder lernt gerade.$\r$\n$\r$\nZum ${WAS} wird sie beendet. Beim Lernen geht höchstens der letzte Abschnitt verloren, beim nächsten „Jetzt lernen“ macht sie weiter." IDOK +2
+  ${If} $0 != "error"
+  ${AndIf} $0 != "timeout"
+  ${AndIf} $0 > 0
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Meine KI ist noch offen oder lernt gerade.$\r$\n$\r$\nZum ${WAS} wird sie beendet. Beim Lernen geht höchstens der letzte Abschnitt verloren, beim nächsten „Jetzt lernen“ macht sie weiter." /SD IDOK IDOK +2
     Abort
-    nsExec::Exec `powershell -NoProfile -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\python\*' } | Stop-Process -Force"`
+    nsExec::Exec `powershell -NoProfile -NonInteractive -Command "Get-Process | Where-Object { $$_.Path -like '$INSTDIR\python\*' } | Stop-Process -Force"`
     Sleep 1500
   ${EndIf}
 !macroend
@@ -77,7 +77,7 @@ Section "Meine KI"
   nsExec::ExecToLog '"$INSTDIR\python\python.exe" -u "$INSTDIR\app\installer\einrichten_hilfe.py"'
   Pop $0
   ${If} $0 != "0"
-    MessageBox MB_ICONEXCLAMATION|MB_OK "PyTorch konnte nicht installiert werden.$\r$\n$\r$\nPrüfe die Internetverbindung und starte die Installation noch einmal. Schick sonst ein Foto der Meldungen an Claude."
+    MessageBox MB_ICONEXCLAMATION|MB_OK "PyTorch konnte nicht installiert werden.$\r$\n$\r$\nPrüfe die Internetverbindung und starte die Installation noch einmal. Schick sonst ein Foto der Meldungen an Claude." /SD IDOK
     Abort
   ${EndIf}
 
@@ -104,7 +104,7 @@ Section "Uninstall"
   Delete "$DESKTOP\Meine KI.lnk"
   RMDir /r "$SMPROGRAMS\Meine KI"
   RMDir /r "$INSTDIR\python"
-  MessageBox MB_YESNO|MB_ICONQUESTION "Auch alles Gelernte löschen?$\r$\n$\r$\nDas sind das Gehirn der KI (Modelle), dein hinzugefügtes Lernmaterial und gemerkte Antworten.$\r$\n$\r$\n„Nein“ behält es, falls du sie später wieder installierst." IDYES alles IDNO behalten
+  MessageBox MB_YESNO|MB_ICONQUESTION "Auch alles Gelernte löschen?$\r$\n$\r$\nDas sind das Gehirn der KI (Modelle), dein hinzugefügtes Lernmaterial und gemerkte Antworten.$\r$\n$\r$\n„Nein“ behält es, falls du sie später wieder installierst." /SD IDNO IDYES alles IDNO behalten
   alles:
     RMDir /r "$INSTDIR\app"
     Goto weiter

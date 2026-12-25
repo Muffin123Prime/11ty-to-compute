@@ -33,14 +33,25 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath .\MeineKI-Setup.exe -ArgumentList '/S' -PassThru
-          for ($i = 0; $i -lt 60; $i++) {
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Foto($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$pwd\$name")
+          }
+          for ($i = 0; $i -lt 30; $i++) {
             if ($p.WaitForExit(30000)) { break }
+            Foto "installer_$i.png"
+            "Fenster: " + ((Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.Name): $($_.MainWindowTitle)" }) -join ' | ')
+            if (Test-Path "$env:LOCALAPPDATA\MeineKI") { "Ordner: " + ((Get-ChildItem "$env:LOCALAPPDATA\MeineKI" -Recurse -Depth 1 | Select-Object -First 30 -ExpandProperty FullName) -join ', ') }
             "--- $(($i+1)*30) s, Installer läuft noch. Prozesse:"
             Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'python|pip|powershell|MeineKI|taskkill|nvidia' } | Select-Object ProcessId, Name, CommandLine | Format-Table -AutoSize -Wrap | Out-String -Width 300
             $sp = "$env:LOCALAPPDATA\MeineKI\python\Lib\site-packages"
             if (Test-Path $sp) { "site-packages: " + ((Get-ChildItem $sp -Directory | Select-Object -ExpandProperty Name) -join ', ') }
           }
           "Installer-Ende: $($p.ExitCode) (beendet: $($p.HasExited))"
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; exit 1 }
           Get-ChildItem "$env:LOCALAPPDATA\MeineKI" | Format-Table Name
           Get-ChildItem "$env:LOCALAPPDATA\MeineKI\app" | Format-Table Name
           & "$env:LOCALAPPDATA\MeineKI\python\python.exe" -c "import torch, numpy; print('torch', torch.__version__, 'numpy', numpy.__version__)"
@@ -74,5 +85,5 @@ jobs:
         with:
           name: windows-ergebnis
           path: |
-            bildschirm.png
+            *.png
             *.log
