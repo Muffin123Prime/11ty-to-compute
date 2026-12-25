@@ -1,5 +1,5 @@
 {
- "version": "2026.12.25-1925",
+ "version": "2026.12.25-2022",
  "dateien": {
   "aktualisieren.py": "f657980a50ea0c381a97f4dc2fd18a160a09005e8bcbebde39cff20bdacb34d4",
   "app.py": "8dc51bea608f506fadf9291ffe590b309e11f80e525946957e19d13c3e86b158",
@@ -32,7 +32,7 @@
   "werkzeuge/oberflaeche.py": "6f1d8ede45362921e6fdfd2ef71991898e047d85b69bb5548c7bd80f24a84af5",
   "werkzeuge/rechnen.py": "62409f079a5ba75c0cc14b2e570181542cb0c7b46cd9016c5033a60ad4b2730a",
   "werkzeuge/uhrzeit.py": "f618d40fd1c71d31d94581ec4a7f5eaf484027d11e4e407310ad44f338c21236",
-  "installer/einrichten_hilfe.py": "87ed7cddb09fc854a64431a4e40c70f702f815aa08dd0ab9c62749441e889db5",
+  "installer/einrichten_hilfe.py": "6d423f68d2b5ff5d802a294af676bcf7ad2f728389377108a5ba47701e9d3c13",
   "gespraeche/_vorlage.muster": "b0b008a45506cc0cce14db4f184657732d24896abb32213502b7cb8fcb5ca08b"
  }
 }

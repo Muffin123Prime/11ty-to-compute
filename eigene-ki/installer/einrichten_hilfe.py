@@ -73,6 +73,9 @@ def pip(*args):
 
 
 def main():
+    test = os.environ.get("MEINEKI_TEST_CUDA")   # nur für den automatischen Windows-Test (ohne Grafikkarte)
+    if test:
+        return 0 if pip("torch", "--index-url", f"https://download.pytorch.org/whl/{test}") else 1
     sagen("Prüfe den PC ...")
     grafikkarte = nvidia_da()
     if not grafikkarte:

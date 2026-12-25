@@ -24,6 +24,12 @@ jobs:
   windows:
     needs: bauen
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        torch: ["", "cu128"]   # "" = wie ohne Grafikkarte, cu128 = großes Grafikkarten-PyTorch wie bei NVIDIA-PCs
+    env:
+      MEINEKI_TEST_CUDA: ${{ matrix.torch }}
     timeout-minutes: 45
     steps:
       - uses: actions/download-artifact@v4
@@ -72,6 +78,11 @@ jobs:
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$pwd\bildschirm.png")
+          $klein = New-Object System.Drawing.Bitmap $bmp, 960, ([int](960 * $b.Height / $b.Width))
+          $ms = New-Object System.IO.MemoryStream
+          $klein.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "FOTO-ANFANG"; [Convert]::ToBase64String($ms.ToArray()); "FOTO-ENDE"
+          "--- Fenster"; Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.Name): $($_.MainWindowTitle)" }
           "--- Prozesse"
           Get-Process | Where-Object { $_.Path -like "*MeineKI*" -or $_.Name -like "msedge*" } | Select-Object Name, Id | Format-Table
           "--- start.log"; Get-Content "$app\arbeit\start.log" -ErrorAction SilentlyContinue
@@ -83,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-ergebnis
+          name: windows-ergebnis-${{ matrix.torch }}
           path: |
             *.png
             *.log
