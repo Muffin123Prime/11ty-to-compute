@@ -47,6 +47,8 @@ def dateien_finden(ordner):
                           and u not in {"node_modules", "__pycache__", "venv", ".venv"}]
         for name in sorted(dateien):
             p = Path(wurzel) / name
+            if name == "LIESMICH.txt":
+                continue   # Hinweisdateien in den Ordnern nicht mitlernen
             if p.suffix.lower() in ENDUNGEN:
                 yield p
 
