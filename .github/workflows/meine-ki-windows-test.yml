@@ -1,0 +1,71 @@
+# Testet "Meine KI" auf einem echten Windows-Rechner: Installer bauen, still installieren,
+# App wie per Doppelklick starten und prüfen, ob sie wirklich lädt. Protokolle und ein
+# Bildschirmfoto landen als Artefakt beim Lauf.
+name: Meine KI Windows-Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/kind-keller-6oi0z3]
+    paths: ["eigene-ki/**", ".github/workflows/meine-ki-windows-test.yml"]
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nsis
+      - run: VERSION=test ./eigene-ki/installer/bauen.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: eigene-ki/installer/MeineKI-Setup.exe
+
+  windows:
+    needs: bauen
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: Installieren (still)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\MeineKI-Setup.exe -ArgumentList '/S' -PassThru -Wait
+          "Installer-Ende: $($p.ExitCode)"
+          Get-ChildItem "$env:LOCALAPPDATA\MeineKI" | Format-Table Name
+          Get-ChildItem "$env:LOCALAPPDATA\MeineKI\app" | Format-Table Name
+          & "$env:LOCALAPPDATA\MeineKI\python\python.exe" -c "import torch, numpy; print('torch', torch.__version__, 'numpy', numpy.__version__)"
+      - name: Starten wie per Doppelklick
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\MeineKI\app"
+          Start-Process -FilePath "$env:LOCALAPPDATA\MeineKI\python\pythonw.exe" -ArgumentList "`"$app\desktop.py`"" -WorkingDirectory $app
+          $bereit = $false
+          for ($i = 0; $i -lt 100; $i++) {
+            Start-Sleep 5
+            try { $s = Invoke-RestMethod http://127.0.0.1:7860/start_status -TimeoutSec 3; "$($i*5) s: $($s.text)" } catch { "$($i*5) s: keine Antwort ($($_.Exception.Message))" }
+            try { $r = Invoke-WebRequest http://127.0.0.1:7860/bereit.gif -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { "BEREIT nach $($i*5) s"; $bereit = $true; break } } catch {}
+          }
+          Start-Sleep 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\bildschirm.png")
+          "--- Prozesse"
+          Get-Process | Where-Object { $_.Path -like "*MeineKI*" -or $_.Name -like "msedge*" } | Select-Object Name, Id | Format-Table
+          "--- start.log"; Get-Content "$app\arbeit\start.log" -ErrorAction SilentlyContinue
+          "--- start_haenger.log"; Get-Content "$app\arbeit\start_haenger.log" -Tail 60 -ErrorAction SilentlyContinue
+          "--- Startseite"; try { (Invoke-WebRequest http://127.0.0.1:7860/ -UseBasicParsing).Content.Substring(0, 400) } catch { $_.Exception.Message }
+          "--- Status"; try { Invoke-RestMethod http://127.0.0.1:7860/api/status | ConvertTo-Json -Depth 1 } catch { $_.Exception.Message }
+          Copy-Item "$app\arbeit\*.log" . -ErrorAction SilentlyContinue
+          if (-not $bereit) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-ergebnis
+          path: |
+            bildschirm.png
+            *.log
