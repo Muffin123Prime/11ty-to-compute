@@ -28,12 +28,12 @@ def _platz(modell, laenge):
 
 def _schreiben(modell, tok, ids, dev, e, streamen=True):
     """Erzeugt Tokens bis <|ende|>. Liefert Text-Stücke, am Schluss (None, ganzer_text, ids)."""
-    ende = tok.sonder["<|ende|>"]
+    sonder = set(tok.sonder.values())   # jedes Sonderzeichen (<|ende|>, <|ki|> ...) beendet den Abschnitt
     x = torch.tensor([ids[-_platz(modell, e.laenge):]], dtype=torch.long, device=next(modell.parameters()).device)
     neu, gesendet = [], ""
     for t in modell.erzeugen(x, max_neu=e.laenge, temperatur=e.temperatur, top_k=e.top_k,
-                             top_p=e.top_p, stopp_ids={ende}):
-        if t == ende:
+                             top_p=e.top_p, stopp_ids=sonder):
+        if t in sonder:
             break
         neu.append(t)
         if streamen:
@@ -98,6 +98,7 @@ def antworten(modell, tok, verlauf, dev, e, erlauben=None):
             if fertig:
                 aufruf, neu = fertig
         ids = ids + neu + [ende]
+        aufruf = aufruf.replace("\ufffd", "")   # kaputte Zeichen nicht an Werkzeuge geben
         name, _, eingabe = aufruf.strip().partition("\n")
         name, eingabe = name.strip(), eingabe.strip()
         w = alle_wz.get(name)

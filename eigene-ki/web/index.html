@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-modus="automatisch">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,173 +8,106 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23257de0'/%3E%3Ccircle cx='11' cy='14' r='2.5' fill='white'/%3E%3Ccircle cx='21' cy='14' r='2.5' fill='white'/%3E%3C/svg%3E">
 </head>
 <body>
-<header class="kopf">
-  <div class="marke"><span class="logo" aria-hidden="true"></span> Meine KI</div>
-  <nav class="reiter" role="tablist">
-    <button role="tab" data-reiter="chat" aria-selected="true">Chat</button>
-    <button role="tab" data-reiter="wissen">Wissen</button>
-    <button role="tab" data-reiter="material">Lernmaterial</button>
-    <button role="tab" data-reiter="training">Training</button>
-    <button role="tab" data-reiter="werkzeuge">Werkzeuge</button>
-  </nav>
-  <div class="zustand" id="kopf-zustand"></div>
-</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-klammer" viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pfeil" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-stopp" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-gehirn" viewBox="0 0 24 24"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 003 3h1V4H9zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-3 3h-1V4h1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-zahnrad" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-menue" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-funken" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></symbol>
+</svg>
 
-<main>
-<!-- ============================== CHAT ============================== -->
-<section id="chat" class="seite aktiv">
-  <aside class="gespraeche">
-    <button id="neues-gespraech" class="knopf voll">+ Neues Gespräch</button>
-    <ul id="gespraech-liste"></ul>
-  </aside>
-  <div class="chat-haupt">
-    <div id="nachrichten" class="nachrichten" aria-live="polite"></div>
-    <form id="chat-form" class="eingabe">
-      <textarea id="chat-text" rows="2" placeholder="Schreib etwas …  (Enter = senden, Shift+Enter = neue Zeile)"></textarea>
-      <button class="knopf haupt" id="senden">Senden</button>
-    </form>
-    <div class="chat-optionen">
-      <label>Kreativität <input id="temperatur" type="range" min="0" max="1.2" step="0.1" value="0.7"> <output id="temp-wert">0.7</output></label>
-      <label>Länge <select id="laenge"><option value="150">kurz</option><option value="400" selected>mittel</option><option value="1000">lang</option></select></label>
-      <label><input id="weiterschreiben" type="checkbox"> Weiterschreib-Modus</label>
-      <span id="modell-hinweis" class="leise"></span>
-    </div>
+<aside class="leiste" id="leiste">
+  <div class="marke"><span class="logo" aria-hidden="true"></span><span id="titel">Meine KI</span></div>
+  <button class="neu-knopf" id="neuer-chat"><svg><use href="#i-plus"/></svg> Neuer Chat</button>
+  <ul class="chat-liste" id="chat-liste"></ul>
+  <div class="leiste-unten">
+    <button class="leiste-knopf" id="wissen-auf"><svg><use href="#i-gehirn"/></svg> Was sie weiß</button>
+    <button class="leiste-knopf" id="einst-auf"><svg><use href="#i-zahnrad"/></svg> Einstellungen</button>
   </div>
-</section>
+</aside>
 
-<!-- ============================== WISSEN ============================== -->
-<section id="wissen" class="seite">
-  <div class="kacheln" id="wissen-kacheln"></div>
-  <div class="raster2">
-    <div class="karte">
-      <h2>Was ihr noch fehlt</h2>
-      <ul id="empfehlungen" class="tipps"></ul>
-    </div>
-    <div class="karte">
-      <h2>Wie gut sie jeden Bereich kann</h2>
-      <p class="leise">Gemessen an Prüfmaterial, das sie nie gelernt hat. 100&nbsp;% wäre perfekt.</p>
-      <div id="bereiche"></div>
-    </div>
-  </div>
-  <div class="karte">
-    <h2>Entwicklung</h2>
-    <p class="leise">Verständnis der Bereiche mit dem meisten Material, je mehr sie schon gelesen hat.</p>
-    <div id="entwicklung" class="diagramm"></div>
-  </div>
-  <div class="karte">
-    <h2>Wissensproben</h2>
-    <p class="leise">Feste Aufgaben (Datei <code>proben.txt</code>), die sie bei Messungen immer wieder beantwortet. So siehst du ihren Fortschritt.</p>
-    <div id="proben"></div>
-  </div>
-</section>
+<main class="haupt" id="haupt">
+  <button class="menue-knopf" id="menue" aria-label="Menü"><svg><use href="#i-menue"/></svg></button>
+  <div class="verlauf" id="verlauf"><div class="spalte" id="nachrichten"></div></div>
 
-<!-- ============================== MATERIAL ============================== -->
-<section id="material" class="seite">
-  <div class="raster2">
-    <div class="karte">
-      <h2>Ordner, aus denen sie lernt</h2>
-      <p class="leise">Für große Mengen (Gigabytes) am besten: Ordner anmelden. Dann wird nichts kopiert.</p>
-      <ul id="quellen" class="liste"></ul>
-      <form id="quelle-form" class="zeile">
-        <input id="quelle-pfad" placeholder="z. B. D:\Projekte oder C:\Users\du\Dokumente\Code">
-        <button type="button" class="knopf" id="ordner-waehlen" hidden>Durchsuchen …</button>
-        <button class="knopf">Hinzufügen</button>
+  <div class="unten">
+    <div class="spalte">
+      <div class="lernleiste" id="lernleiste"></div>
+      <div class="eigene-knoepfe" id="eigene-knoepfe"></div>
+      <form class="eingabe" id="eingabe">
+        <button type="button" class="rund leise" id="anhaengen" title="Dateien zum Lernen hinzufügen" aria-label="Dateien hinzufügen"><svg><use href="#i-klammer"/></svg></button>
+        <textarea id="text" rows="1" placeholder="Schreib deiner KI …"></textarea>
+        <button class="rund akzent" id="senden" aria-label="Senden"><svg><use href="#i-pfeil"/></svg></button>
       </form>
-    </div>
-    <div class="karte">
-      <h2>Dateien hochladen</h2>
-      <div id="ablage" class="ablage" tabindex="0">
-        Dateien oder Ordner hierher ziehen
-        <div class="zeile mitte">
-          <label class="knopf">Dateien wählen<input type="file" id="datei-wahl" multiple hidden></label>
-          <label class="knopf">Ordner wählen<input type="file" id="ordner-wahl" webkitdirectory hidden></label>
-        </div>
-      </div>
-      <div id="hochladen-stand" class="leise"></div>
-      <progress id="hochladen-balken" max="1" value="0" hidden></progress>
+      <input type="file" id="datei-wahl" multiple hidden>
+      <div class="fuss">Sie weiß nur, was du ihr beibringst. Ziehe Dateien einfach hier ins Fenster.</div>
     </div>
   </div>
-  <div class="karte">
-    <div class="zeile zwischen">
-      <h2>Vorbereitetes Material</h2>
-      <button class="knopf haupt" data-aufgabe="vorbereiten">Material vorbereiten</button>
-    </div>
-    <p class="leise" id="material-info"></p>
-    <div id="material-bereiche"></div>
-  </div>
-  <div class="raster2">
-    <div class="karte">
-      <h2>Lerngespräche</h2>
-      <p class="leise" id="gespraech-info"></p>
-      <p>Aus Gesprächen lernt sie, auf Fragen zu antworten. Eigene schreibst du als <code>.txt</code> in den Ordner <code>gespraeche/</code>, Format siehe <code>gespraeche/_vorlage.muster</code>. Im Chat kannst du Antworten korrigieren und merken.</p>
-      <div class="zeile">
-        <button class="knopf" data-aufgabe="gespraeche_aus_code">Gespräche aus Code erzeugen</button>
-        <button class="knopf" data-aufgabe="gespraeche_vorbereiten">Gespräche vorbereiten</button>
-      </div>
-    </div>
-    <div class="karte">
-      <h2>Dazulernen</h2>
-      <p class="leise" id="neu-info"></p>
-      <p>Neue Dateien in den Ordner <code>neu/</code> legen (gemerkte Chat-Antworten landen automatisch dort), dann:</p>
-      <button class="knopf haupt" data-aufgabe="dazulernen">Jetzt dazulernen</button>
-    </div>
-  </div>
-</section>
-
-<!-- ============================== TRAINING ============================== -->
-<section id="training" class="seite">
-  <div class="karte" id="training-stand"></div>
-  <div class="raster2">
-    <div class="karte">
-      <h2>Vortraining</h2>
-      <p class="leise">Hier lernt sie Sprache und Code aus deinem Material.</p>
-      <div id="neues-training">
-        <label class="block">Größe
-          <select id="groesse"></select>
-        </label>
-        <p class="leise" id="groesse-hinweis"></p>
-        <label class="block">Schritte <input id="schritte" type="number" min="100" step="100" value="20000"></label>
-        <button class="knopf haupt" id="vortraining-start">Vortraining starten</button>
-      </div>
-      <div id="weiter-training" hidden>
-        <p id="basis-info"></p>
-        <label class="block">Weitere Schritte <input id="weitere-schritte" type="number" min="100" step="100" value="10000"></label>
-        <button class="knopf haupt" id="weiter-start">Weitertrainieren</button>
-      </div>
-    </div>
-    <div class="karte">
-      <h2>Gesprächs-Training</h2>
-      <p class="leise">Danach antwortet sie auf Fragen, statt nur Text weiterzuschreiben. Vorher: Lerngespräche vorbereiten.</p>
-      <label class="block">Schritte <input id="chat-schritte" type="number" min="100" step="100" value="1500"></label>
-      <button class="knopf haupt" id="chat-start">Gesprächs-Training starten</button>
-      <h3>Messen</h3>
-      <button class="knopf" data-aufgabe="wissen_messen">Wissen jetzt messen</button>
-    </div>
-  </div>
-  <div class="karte">
-    <h2>Lernkurve</h2>
-    <p class="leise">Der Fehler sollte sinken. Steigt der Prüf-Fehler wieder, während der Trainings-Fehler weiter sinkt, lernt sie auswendig: Dann braucht sie mehr Material.</p>
-    <div class="zeile"><label>Modell <select id="kurve-modell"><option>basis.pt</option><option>chat.pt</option></select></label></div>
-    <div id="lernkurve" class="diagramm"></div>
-  </div>
-  <div class="karte">
-    <div class="zeile zwischen"><h2>Protokoll</h2><button class="knopf gefahr" id="stopp">Stopp</button></div>
-    <pre id="protokoll" class="protokoll"></pre>
-  </div>
-</section>
-
-<!-- ============================== WERKZEUGE ============================== -->
-<section id="werkzeuge" class="seite">
-  <div class="karte">
-    <div class="zeile zwischen"><h2>Werkzeuge</h2><button class="knopf" id="werkzeuge-neu">Neu laden</button></div>
-    <p>Werkzeuge sind Fähigkeiten, die die KI benutzen kann, so wie Claude oder ChatGPT Werkzeuge benutzen. Jedes Werkzeug ist eine Datei im Ordner <code>werkzeuge/</code>. Später kommen hier zum Beispiel PC-Steuerung, Browser und Dateien dazu.</p>
-    <p>Damit sie ein Werkzeug benutzt, braucht sie Lerngespräche, die zeigen, wann und wie (Abschnitt <code>### Werkzeug</code>, siehe Vorlage). Werkzeuge mit Übungen erzeugen diese selbst:</p>
-    <div class="zeile"><button class="knopf" data-aufgabe="werkzeug_uebungen">Werkzeug-Übungen erzeugen</button>
-      <span class="leise">danach: Lernmaterial → Gespräche vorbereiten → Gesprächs-Training</span></div>
-    <div id="werkzeug-liste"></div>
-  </div>
-</section>
+  <div class="ablage-hinweis" id="ablage-hinweis" hidden><div>Loslassen zum Hinzufügen</div></div>
 </main>
+
+<!-- ======================= Was sie weiß ======================= -->
+<section class="tafel" id="wissen" hidden aria-label="Was sie weiß">
+  <div class="tafel-kopf"><h2>Was sie weiß</h2><button class="rund leise" data-zu aria-label="Schließen"><svg><use href="#i-x"/></svg></button></div>
+  <div class="tafel-inhalt">
+    <div class="gross-zahl"><div class="zahl-wert" id="w-stand">–</div><div class="leise" id="w-stand-text"></div></div>
+    <div class="kacheln" id="w-kacheln"></div>
+    <h3>Was ihr noch fehlt</h3>
+    <ul class="tipps" id="w-tipps"></ul>
+    <h3>Wie gut sie was kann</h3>
+    <div id="w-bereiche"></div>
+    <h3>Entwicklung</h3>
+    <div class="diagramm" id="w-entwicklung"></div>
+    <h3>Probe-Aufgaben</h3>
+    <p class="leise">Dieselben Aufgaben, früher und jetzt beantwortet. Die Aufgaben stehen in <code>proben.txt</code>.</p>
+    <div id="w-proben"></div>
+  </div>
+</section>
+
+<!-- ======================= Einstellungen ======================= -->
+<section class="tafel" id="einst" hidden aria-label="Einstellungen">
+  <div class="tafel-kopf"><h2>Einstellungen</h2><button class="rund leise" data-zu aria-label="Schließen"><svg><use href="#i-x"/></svg></button></div>
+  <div class="tafel-inhalt">
+    <h3>Aussehen</h3>
+    <p class="leise">Kannst du auch einfach der KI sagen, z. B. „mach die App grün“ (wenn sie es gelernt hat).</p>
+    <div class="farben" id="farben"></div>
+    <div class="zeile">
+      <div class="umschalter" id="modus"><button data-m="hell">Hell</button><button data-m="dunkel">Dunkel</button><button data-m="automatisch">Automatisch</button></div>
+      <div class="umschalter"><button id="schrift-kleiner" aria-label="Schrift kleiner">A−</button><button id="schrift-groesser" aria-label="Schrift größer">A+</button></div>
+    </div>
+    <div class="zeile"><button class="knopf" id="rueckgaengig">Letzte Änderung rückgängig</button><button class="knopf" id="zuruecksetzen">Alles zurücksetzen</button></div>
+    <div id="knopf-liste"></div>
+
+    <h3>Lernmaterial</h3>
+    <p class="leise">Dateien kannst du im Chat mit der Büroklammer hinzufügen. Für große Sammlungen (Gigabytes) einen ganzen Ordner anmelden. Dann wird nichts kopiert.</p>
+    <ul class="liste" id="quellen"></ul>
+    <form class="zeile" id="quelle-form">
+      <input id="quelle-pfad" placeholder="Ordner, z. B. D:\Projekte">
+      <button type="button" class="knopf" id="ordner-waehlen" hidden>Durchsuchen …</button>
+      <button class="knopf">Anmelden</button>
+    </form>
+
+    <h3>Antworten</h3>
+    <label class="zeile">Kreativität <input id="temperatur" type="range" min="0" max="1.2" step="0.1" value="0.7"> <output id="temp-wert">0.7</output></label>
+    <label class="zeile">Länge <select id="laenge"><option value="150">kurz</option><option value="400" selected>mittel</option><option value="1000">lang</option></select></label>
+
+    <h3>Werkzeuge</h3>
+    <p class="leise">Fähigkeiten, die sie benutzen kann. Neue Werkzeuge sind Dateien im Ordner <code>werkzeuge/</code>.</p>
+    <div id="werkzeug-liste"></div>
+
+    <details class="profi">
+      <summary>Für Profis: Lernkurve und Protokoll</summary>
+      <p class="leise" id="geraet"></p>
+      <div class="diagramm" id="lernkurve"></div>
+      <pre class="protokoll" id="protokoll"></pre>
+    </details>
+  </div>
+</section>
+<div class="abdunkeln" id="abdunkeln" hidden></div>
 
 <div id="meldung" class="meldung" role="status" hidden></div>
 <div id="tooltip" class="tooltip" hidden></div>

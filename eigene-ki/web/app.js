@@ -2,7 +2,6 @@
 // Oberfläche deiner KI. Alles läuft lokal, es wird nichts aus dem Internet geladen.
 
 const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const zahl = (n, st = 0) => Number(n || 0).toLocaleString("de-DE", { maximumFractionDigits: st, minimumFractionDigits: st });
 function tokens(n) {
   n = n || 0;
@@ -11,17 +10,12 @@ function tokens(n) {
   if (n >= 1e3) return zahl(n / 1e3, 0) + " Tsd.";
   return zahl(n);
 }
-function bytes(n) {
-  if (n >= 1e9) return zahl(n / 1e9, 1) + " GB";
-  if (n >= 1e6) return zahl(n / 1e6, 1) + " MB";
-  return zahl(Math.max(1, n / 1e3), 0) + " KB";
-}
 function dauer(s) {
-  if (!isFinite(s) || s < 0) return "–";
-  if (s < 90) return Math.round(s) + " s";
-  if (s < 5400) return Math.round(s / 60) + " min";
-  if (s < 172800) return zahl(s / 3600, 1) + " h";
-  return zahl(s / 86400, 1) + " Tage";
+  if (!isFinite(s) || s <= 0) return "";
+  if (s < 90) return "noch etwa " + Math.round(s) + " Sekunden";
+  if (s < 5400) return "noch etwa " + Math.round(s / 60) + " Minuten";
+  if (s < 172800) return "noch etwa " + zahl(s / 3600, 1) + " Stunden";
+  return "noch etwa " + zahl(s / 86400, 1) + " Tage";
 }
 function el(tag, attrs = {}, ...kinder) {
   const e = document.createElement(tag);
@@ -33,6 +27,11 @@ function el(tag, attrs = {}, ...kinder) {
   }
   for (const k of kinder.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
   return e;
+}
+function icon(name) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  u.setAttribute("href", "#i-" + name); s.append(u); return s;
 }
 function meldung(text, ms = 3500) {
   const m = $("#meldung");
@@ -47,39 +46,158 @@ async function api(pfad, daten) {
   return j;
 }
 
-// ------------------------------------------------------------------ Reiter
-let reiter = "chat";
-$$(".reiter button").forEach(b => b.addEventListener("click", () => {
-  reiter = b.dataset.reiter;
-  $$(".reiter button").forEach(x => x.setAttribute("aria-selected", x === b));
-  $$(".seite").forEach(s => s.classList.toggle("aktiv", s.id === reiter));
-  aktualisieren();
-}));
-
-// ------------------------------------------------------------------ Status
+// ------------------------------------------------------------------ Status (alle 3 Sekunden)
 let S = null;
 async function aktualisieren() {
-  try { S = await api("/api/status"); } catch (e) { $("#kopf-zustand").textContent = "Keine Verbindung zur KI"; return; }
-  kopfZeigen();
-  if (reiter === "wissen") wissenZeigen();
-  if (reiter === "material") materialZeigen();
-  if (reiter === "training") trainingZeigen();
-  if (reiter === "werkzeuge") werkzeugeZeigen();
-  if (reiter === "chat") chatHinweis();
+  try { S = await api("/api/status"); } catch { return; }
+  aussehenAnwenden(S.anpassungen);
+  lernleisteZeigen();
+  if (!$("#wissen").hidden) wissenZeigen();
+  if (!$("#einst").hidden) einstellungenZeigen();
 }
 setInterval(() => { if (!document.hidden) aktualisieren(); }, 3000);
 
-function kopfZeigen() {
-  const t = S.training, a = S.aufgabe, k = $("#kopf-zustand");
-  k.replaceChildren();
-  if (t.laeuft) {
-    k.append(el("span", {}, el("span", { class: "punkt an" }),
-      `Training ${zahl(100 * (t.schritt - t.von) / Math.max(1, t.gesamt - t.von))} %`));
-  } else if (a.laeuft) {
-    k.append(el("span", {}, el("span", { class: "punkt an" }), a.name + " …"));
-  }
-  k.append(el("span", { text: S.geraet_name }));
+// ------------------------------------------------------------------ Aussehen (änderbar durch dich und die KI)
+const FARBEN = { blau: "#257de0", "grün": "#0a9a3c", rot: "#dc3c3d", lila: "#6a4ce2", orange: "#f47230",
+                 pink: "#e24d8b", "türkis": "#00a888", gelb: "#d28e05", grau: "#666666" };
+let aussehenSchluessel = "";
+function aussehenAnwenden(a) {
+  if (!a) return;
+  const schluessel = JSON.stringify(a);
+  if (schluessel === aussehenSchluessel) return;
+  aussehenSchluessel = schluessel;
+  const wurzel = document.documentElement;
+  wurzel.dataset.modus = a.modus || "automatisch";
+  wurzel.style.setProperty("--akzent", a.farbe || "#257de0");
+  wurzel.style.setProperty("--schrift", a.schrift || 1);
+  $("#titel").textContent = a.titel || "Meine KI";
+  document.title = a.titel || "Meine KI";
+  $("#eigene-knoepfe").replaceChildren(...(a.knoepfe || []).map(k =>
+    el("button", { text: k.text, title: k.nachricht, onclick: () => senden(k.nachricht) })));
+  if (!aktuell?.zuege.length) chatZeigen();
 }
+async function anpassen(befehl) {
+  try { const r = await api("/api/anpassung", { befehl }); meldung(r.meldung); }
+  catch (e) { meldung(e.message); }
+  aktualisieren();
+}
+
+// ------------------------------------------------------------------ "Jetzt lernen"
+const GEWICHT = [0.05, 0.6, 0.05, 0.3];   // Anteil der vier Lern-Schritte an der Gesamtzeit
+let hochladenStand = null;
+function lernleisteZeigen() {
+  const leiste = $("#lernleiste");
+  const L = S.lernen || {}, t = S.training || {}, hatModell = !!(S.modelle["chat.pt"] || S.modelle["basis.pt"]);
+  leiste.className = "lernleiste";
+  leiste.replaceChildren();
+
+  if (hochladenStand) {
+    leiste.append(el("div", { class: "text" }, el("b", { text: "Dateien werden hinzugefügt …" }),
+      el("div", { class: "unterzeile", text: hochladenStand.text }),
+      el("div", { class: "balken" }, el("div", { style: `width:${100 * hochladenStand.anteil}%` }))));
+    return;
+  }
+  if (L.aktiv) {
+    const phase = L.phase || 0;
+    let innen = 0, rest = "";
+    if ((phase === 1 || phase === 3) && t.laeuft) {
+      innen = (t.schritt - t.von) / Math.max(1, t.gesamt - t.von);
+      rest = dauer(t.rest_s);
+    }
+    const gesamt = GEWICHT.slice(0, phase).reduce((a, b) => a + b, 0) + GEWICHT[phase] * innen;
+    leiste.append(el("div", { class: "text" },
+      el("b", { text: `Sie lernt gerade … ${zahl(100 * gesamt)} %` }),
+      el("div", { class: "unterzeile", text: `Schritt ${phase + 1} von 4: ${(L.phasen || [])[phase] || ""}${rest ? " · " + rest : ""}` }),
+      el("div", { class: "balken" }, el("div", { style: `width:${100 * gesamt}%` }))),
+      el("button", { class: "lern-knopf zweit", onclick: stoppen }, icon("stopp"), "Anhalten"));
+    return;
+  }
+  if (S.ungelernt) {
+    leiste.append(el("div", { class: "text" },
+      el("b", { text: hatModell ? "Neues Material wartet" : "Bereit zum ersten Lernen" }),
+      el("div", { class: "unterzeile", text: `${zahl(S.dateien_gesamt)} Dateien als Lernmaterial` +
+        (hatModell ? "" : " · Das erste Mal dauert am längsten.") })),
+      el("button", { class: "lern-knopf", onclick: jetztLernen }, icon("funken"), "Jetzt lernen"));
+    return;
+  }
+  if (L.fehler && L.text) {
+    leiste.append(el("div", { class: "text" }, el("b", { text: "Das Lernen hat nicht geklappt" }),
+      el("div", { class: "unterzeile", text: L.text })),
+      el("button", { class: "lern-knopf", onclick: jetztLernen }, "Nochmal versuchen"));
+    return;
+  }
+  if (!S.dateien_gesamt) {
+    leiste.classList.add("ruhig");
+    leiste.append(el("div", { class: "text" }, el("b", { text: "Gib ihr etwas zum Lernen" }),
+      el("div", { class: "unterzeile", text: "Klicke auf die Büroklammer oder ziehe Dateien hier ins Fenster." })),
+      el("button", { class: "lern-knopf zweit", onclick: () => $("#datei-wahl").click() }, icon("klammer"), "Dateien wählen"));
+    return;
+  }
+  if (L.text === "Gestoppt.") {
+    leiste.append(el("div", { class: "text" }, el("b", { text: "Lernen angehalten" }),
+      el("div", { class: "unterzeile", text: "Beim nächsten Mal geht es dort weiter, wo sie aufgehört hat." })),
+      el("button", { class: "lern-knopf", onclick: jetztLernen }, icon("funken"), "Weiterlernen"));
+    return;
+  }
+  if (S.gemerkt_neu > 0 && hatModell) {
+    leiste.append(el("div", { class: "text" }, el("b", { text: `${S.gemerkt_neu} gemerkte Antwort${S.gemerkt_neu === 1 ? "" : "en"}` }),
+      el("div", { class: "unterzeile", text: "Damit sie es sich wirklich merkt, einmal lernen lassen." })),
+      el("button", { class: "lern-knopf", onclick: jetztLernen }, icon("funken"), "Jetzt lernen"));
+  }
+  // sonst: alles gelernt, Leiste bleibt leer
+}
+async function jetztLernen() {
+  try { await api("/api/aufgabe", { art: "lernen", optionen: {} }); meldung("Sie fängt an zu lernen. Du kannst nebenbei weiterchatten."); }
+  catch (e) { meldung(e.message); }
+  aktualisieren();
+}
+async function stoppen() {
+  try { meldung((await api("/api/stopp", {})).meldung); } catch (e) { meldung(e.message); }
+  aktualisieren();
+}
+
+// ------------------------------------------------------------------ Dateien hinzufügen (Büroklammer, Ziehen & Ablegen)
+const STUECK = 8 * 1024 * 1024;
+async function hochladen(dateien) {
+  dateien = dateien.filter(d => d.size > 0);
+  if (!dateien.length) return;
+  const gesamt = dateien.reduce((s, d) => s + d.size, 0);
+  let fertig = 0;
+  hochladenStand = { anteil: 0, text: "" };
+  try {
+    for (const [i, d] of dateien.entries()) {
+      const name = d.relPfad || d.webkitRelativePath || d.name;
+      for (let v = 0; v < d.size; v += STUECK) {
+        const teil = d.slice(v, v + STUECK), letzt = v + STUECK >= d.size;
+        const r = await fetch(`/api/hochladen?name=${encodeURIComponent(name)}&versatz=${v}&fertig=${letzt ? 1 : 0}`, { method: "PUT", body: teil });
+        if (!r.ok) throw new Error("Fehler beim Hinzufügen von " + name);
+        fertig += teil.size;
+        hochladenStand = { anteil: fertig / gesamt, text: `${i + 1} von ${dateien.length} · ${zahl(fertig / 1e6, 1)} von ${zahl(gesamt / 1e6, 1)} MB` };
+        lernleisteZeigen();
+      }
+    }
+    meldung(dateien.length === 1 ? "Datei hinzugefügt." : `${dateien.length} Dateien hinzugefügt.`);
+  } catch (e) { meldung(e.message); }
+  hochladenStand = null;
+  setTimeout(aktualisieren, 800);
+}
+async function eintraegeLesen(eintrag, pfad = "") {
+  if (eintrag.isFile) return [await new Promise(ok => eintrag.file(f => { f.relPfad = pfad + f.name; ok(f); }))];
+  const leser = eintrag.createReader(), alle = [];
+  for (;;) { const teil = await new Promise(ok => leser.readEntries(ok)); if (!teil.length) break; alle.push(...teil); }
+  return (await Promise.all(alle.map(e => eintraegeLesen(e, pfad + eintrag.name + "/")))).flat();
+}
+$("#anhaengen").addEventListener("click", () => $("#datei-wahl").click());
+$("#datei-wahl").addEventListener("change", e => { hochladen([...e.target.files]); e.target.value = ""; });
+let ziehZaehler = 0;
+document.addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { ziehZaehler++; $("#ablage-hinweis").hidden = false; } });
+document.addEventListener("dragleave", () => { if (--ziehZaehler <= 0) { ziehZaehler = 0; $("#ablage-hinweis").hidden = true; } });
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", async e => {
+  e.preventDefault(); ziehZaehler = 0; $("#ablage-hinweis").hidden = true;
+  const eintraege = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  hochladen(eintraege.length ? (await Promise.all(eintraege.map(x => eintraegeLesen(x)))).flat() : [...e.dataTransfer.files]);
+});
 
 // ------------------------------------------------------------------ Chat
 const SPEICHER = "meine_ki_gespraeche";
@@ -88,73 +206,80 @@ let aktuell = null, laeuftChat = null;
 
 function speichern() { localStorage.setItem(SPEICHER, JSON.stringify(gespraeche.slice(0, 200))); }
 function neuesGespraech() {
-  aktuell = { id: Date.now(), titel: "Neues Gespräch", zuege: [], zeit: Date.now() };
-  gespraeche.unshift(aktuell); speichern(); chatZeigen();
-}
-function chatHinweis() {
-  const chat = S.modelle["chat.pt"], basis = S.modelle["basis.pt"];
-  $("#modell-hinweis").textContent = chat ? "Gesprächsmodell aktiv"
-    : basis ? "Nur Vortraining: sie schreibt Text weiter (Gesprächs-Training fehlt noch)" : "Noch nicht trainiert";
+  if (aktuell && !aktuell.zuege.length) { chatZeigen(); $("#text").focus(); return; }
+  aktuell = { id: Date.now(), titel: "Neuer Chat", zuege: [], zeit: Date.now() };
+  gespraeche.unshift(aktuell); speichern(); chatZeigen(); $("#text").focus();
 }
 function inhaltDarstellen(ziel, text) {
   // ```Code``` als Block anzeigen, Rest als Text (alles sicher über textContent)
   ziel.replaceChildren();
   text.split(/```/).forEach((teil, i) => {
-    if (i % 2) ziel.append(el("pre", { text: teil.replace(/^[\w+-]*\n/, "") }));
-    else if (teil) ziel.append(document.createTextNode(teil));
+    if (i % 2) ziel.append(el("pre", { text: teil.replace(/^[\w+-]*\n/, "").replace(/\n$/, "") }));
+    else if (teil) ziel.append(document.createTextNode(i ? teil.replace(/^\n+/, "") : teil));
   });
 }
-function nachrichtElement(zug, index) {
-  const [rolle, text] = zug;
-  if (rolle === "werkzeug") {
-    const [name, ...rest] = text.split("\n");
-    return el("div", { class: "werkzeug-karte" }, el("b", { text: "Werkzeug: " + name }), rest.length ? " – " + rest.join(" ") : "");
+const WERKZEUG_TEXT = { oberflaeche: "ändert die App", rechnen: "rechnet", uhrzeit: "schaut auf die Uhr" };
+function werkzeugChip(name, eingabe) {
+  return el("div", { class: "werkzeug", title: eingabe || "" }, icon("funken"), WERKZEUG_TEXT[name] || ("benutzt " + name));
+}
+function kiNachricht(koerperInhalt, index) {
+  const koerper = el("div", { class: "koerper" }, koerperInhalt);
+  if (index != null) {
+    koerper.append(el("div", { class: "aktionen" },
+      el("button", { class: "mini", text: "Gut so, merken", onclick: () => merken(index) }),
+      el("button", { class: "mini", text: "Korrigieren", title: "Schreib, wie die Antwort richtig wäre. Sie lernt es beim nächsten Lernen.",
+        onclick: () => korrigieren(koerper, index) })));
   }
-  if (rolle === "ergebnis") return el("div", { class: "werkzeug-karte" }, el("b", { text: "Ergebnis: " }), text);
-  const inhalt = el("div", { class: "inhalt" });
-  inhaltDarstellen(inhalt, text);
-  const n = el("div", { class: "nachricht " + rolle }, inhalt);
-  if (rolle === "ki" && index != null) {
-    n.append(el("div", { class: "aktionen" },
-      el("button", { class: "knopf klein", text: "Korrigieren & merken", title: "Antwort verbessern; sie lernt es beim Dazulernen", onclick: () => korrigieren(n, index) }),
-      el("button", { class: "knopf klein", text: "Gut so, merken", onclick: () => merken(index) })));
-  }
-  return n;
+  return el("div", { class: "nachricht ki" }, el("span", { class: "logo", "aria-hidden": "true" }), koerper);
 }
 function chatZeigen() {
-  const liste = $("#gespraech-liste");
-  liste.replaceChildren(...gespraeche.map(g => el("li", { class: g === aktuell ? "aktiv" : "", onclick: () => { aktuell = g; chatZeigen(); } },
-    el("span", { text: g.titel }),
-    el("button", { text: "✕", title: "Löschen", "aria-label": "Gespräch löschen", onclick: e => {
-      e.stopPropagation(); gespraeche = gespraeche.filter(x => x !== g); speichern();
-      if (aktuell === g) aktuell = gespraeche[0] || null; if (!aktuell) neuesGespraech(); else chatZeigen(); } }))));
+  $("#chat-liste").replaceChildren(...gespraeche.filter(g => g.zuege.length || g === aktuell).map(g =>
+    el("li", { class: g === aktuell ? "aktiv" : "", onclick: () => { aktuell = g; chatZeigen(); $("#leiste").classList.remove("offen"); } },
+      el("span", { text: g.titel }),
+      el("button", { title: "Löschen", "aria-label": "Chat löschen", onclick: e => {
+        e.stopPropagation(); gespraeche = gespraeche.filter(x => x !== g); speichern();
+        if (aktuell === g) aktuell = gespraeche[0] || null;
+        if (!aktuell) neuesGespraech(); else chatZeigen(); } }, icon("x")))));
   const box = $("#nachrichten");
   box.replaceChildren();
   if (!aktuell.zuege.length) {
-    box.append(el("div", { class: "leer" }, el("p", { text: "Deine eigene KI. Sie weiß nur, was du ihr beigebracht hast." }),
-      el("p", { class: "leise", text: "Gute Antworten kannst du merken, schlechte korrigieren. Beides lernt sie beim nächsten Dazulernen." })));
+    const hatModell = S && (S.modelle["chat.pt"] || S.modelle["basis.pt"]);
+    box.append(el("div", { class: "willkommen" }, el("div", { class: "logo", "aria-hidden": "true" }),
+      el("h1", { text: S?.anpassungen?.titel && S.anpassungen.titel !== "Meine KI" ? `Hallo, hier ist ${S.anpassungen.titel}` : "Hallo!" }),
+      el("p", { class: "leise", text: hatModell || !S ? "Schreib mir etwas. Ich weiß nur, was du mir beigebracht hast."
+        : "Ich habe noch nichts gelernt. Gib mir Dateien (Büroklammer unten) und klicke auf „Jetzt lernen“." })));
   }
-  aktuell.zuege.forEach((z, i) => box.append(nachrichtElement(z, i)));
-  box.scrollTop = box.scrollHeight;
+  let ki = null;   // Werkzeug-Schritte und Antwort einer Runde in eine Nachricht packen
+  aktuell.zuege.forEach(([rolle, text], i) => {
+    if (rolle === "nutzer") { ki = null; box.append(el("div", { class: "nachricht nutzer", text })); return; }
+    if (!ki) { ki = el("div"); box.append(kiNachricht(ki, null)); }
+    if (rolle === "werkzeug") { const [name, ...rest] = text.split("\n"); ki.append(werkzeugChip(name, rest.join(" "))); }
+    if (rolle === "ki") {
+      const inhalt = el("div", { class: "inhalt" }); inhaltDarstellen(inhalt, text); ki.append(inhalt);
+      const nachricht = ki.closest(".nachricht");
+      nachricht.replaceWith(kiNachricht(ki, i));
+    }
+  });
+  const v = $("#verlauf"); v.scrollTop = v.scrollHeight;
 }
 async function senden(text) {
   if (laeuftChat) { laeuftChat.abort(); return; }
   if (!text.trim()) return;
-  const weiter = $("#weiterschreiben").checked;
   aktuell.zuege.push(["nutzer", text]);
-  if (aktuell.titel === "Neues Gespräch") aktuell.titel = text.slice(0, 40);
-  chatZeigen();
-  const box = $("#nachrichten");
-  const inhalt = el("div", { class: "inhalt tippt" });
-  const blase = el("div", { class: "nachricht ki" }, inhalt);
-  box.append(blase);
+  if (aktuell.titel === "Neuer Chat" || aktuell.titel === "Neues Gespräch") aktuell.titel = text.slice(0, 40);
+  speichern(); chatZeigen();
+  const box = $("#nachrichten"), v = $("#verlauf");
+  const sammel = el("div"), inhalt = el("div", { class: "inhalt tippt" });
+  sammel.append(inhalt);
+  box.append(kiNachricht(sammel, null));
+  v.scrollTop = v.scrollHeight;
   let antwort = "";
   const neue = [];
   laeuftChat = new AbortController();
-  $("#senden").textContent = "Stopp";
+  $("#senden").replaceChildren(icon("stopp")); $("#senden").setAttribute("aria-label", "Stopp");
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: laeuftChat.signal,
-      body: JSON.stringify({ verlauf: aktuell.zuege, text, weiter, temperatur: +$("#temperatur").value, laenge: +$("#laenge").value }) });
+      body: JSON.stringify({ verlauf: aktuell.zuege, text, temperatur: +$("#temperatur").value, laenge: +$("#laenge").value }) });
     const leser = r.body.getReader(), dec = new TextDecoder();
     let puffer = "";
     for (;;) {
@@ -164,48 +289,66 @@ async function senden(text) {
       let nl;
       while ((nl = puffer.indexOf("\n")) >= 0) {
         const ev = JSON.parse(puffer.slice(0, nl)); puffer = puffer.slice(nl + 1);
-        if (ev.art === "text") { antwort += ev.text; inhaltDarstellen(inhalt, (weiter ? text : "") + antwort); }
-        if (ev.art === "frage") blase.before(rueckfrage(ev));
-        if (ev.art === "werkzeug") blase.before(nachrichtElement(["werkzeug", ev.name + "\n" + ev.eingabe]), nachrichtElement(["ergebnis", ev.ergebnis]));
+        if (ev.art === "text") { antwort += ev.text; inhaltDarstellen(inhalt, antwort); }
+        if (ev.art === "frage") inhalt.before(rueckfrage(ev));
+        if (ev.art === "werkzeug") {
+          inhalt.before(werkzeugChip(ev.name, ev.eingabe));
+          if (ev.name === "oberflaeche") aktualisieren();   // die KI hat ihre App geändert: sofort zeigen
+        }
         if (ev.art === "fertig" && ev.neue_zuege) neue.push(...ev.neue_zuege);
-        box.scrollTop = box.scrollHeight;
+        v.scrollTop = v.scrollHeight;
       }
     }
   } catch (e) { if (e.name !== "AbortError") antwort += "\n[Fehler: " + e.message + "]"; }
   laeuftChat = null;
-  $("#senden").textContent = "Senden";
+  $("#senden").replaceChildren(icon("pfeil")); $("#senden").setAttribute("aria-label", "Senden");
   if (neue.length) aktuell.zuege.push(...neue);
   else aktuell.zuege.push(["ki", antwort.trim()]);
   aktuell.zeit = Date.now(); speichern(); chatZeigen();
 }
 function rueckfrage(ev) {
   // Ein Werkzeug will etwas an deinem PC tun: erst fragen
-  const karte = el("div", { class: "werkzeug-karte" }, el("b", { text: `Die KI will „${ev.name}“ benutzen` }),
-    ev.eingabe ? el("pre", { text: ev.eingabe }) : null);
-  const antwort = async ja => { await api("/api/erlauben", { id: ev.id, ja }); knoepfe.replaceChildren(ja ? "Erlaubt" : "Abgelehnt"); };
-  const knoepfe = el("div", { class: "aktionen" },
-    el("button", { class: "knopf klein haupt", text: "Erlauben", onclick: () => antwort(true) }),
-    el("button", { class: "knopf klein", text: "Ablehnen", onclick: () => antwort(false) }));
-  karte.append(knoepfe);
-  return karte;
+  const knoepfe = el("div", { class: "zeile" });
+  const antwort = async ja => { await api("/api/erlauben", { id: ev.id, ja }); knoepfe.replaceChildren(el("span", { class: "leise", text: ja ? "Erlaubt" : "Abgelehnt" })); };
+  knoepfe.append(el("button", { class: "mini akzent", text: "Erlauben", onclick: () => antwort(true) }),
+    el("button", { class: "mini", text: "Ablehnen", onclick: () => antwort(false) }));
+  return el("div", { class: "frage-karte" }, el("b", { text: `Sie möchte „${ev.name}“ benutzen` }),
+    ev.eingabe ? el("pre", { class: "leise", text: ev.eingabe }) : null, knoepfe);
 }
-function korrigieren(n, index) {
-  const feld = el("textarea", { class: "code" });
+function korrigieren(koerper, index) {
+  const feld = el("textarea");
   feld.value = aktuell.zuege[index][1];
-  n.replaceChildren(el("p", { class: "leise", text: "So hätte die Antwort lauten sollen:" }), feld,
-    el("div", { class: "aktionen" },
-      el("button", { class: "knopf klein haupt", text: "Merken", onclick: () => { aktuell.zuege[index][1] = feld.value; speichern(); merken(index); chatZeigen(); } }),
-      el("button", { class: "knopf klein", text: "Abbrechen", onclick: chatZeigen })));
+  koerper.replaceChildren(el("p", { class: "leise", text: "So hätte die Antwort lauten sollen:" }), feld,
+    el("div", { class: "zeile" },
+      el("button", { class: "mini akzent", text: "Merken", onclick: () => { aktuell.zuege[index][1] = feld.value; speichern(); merken(index); chatZeigen(); } }),
+      el("button", { class: "mini", text: "Abbrechen", onclick: chatZeigen })));
   feld.focus();
 }
 async function merken(index) {
   try { const r = await api("/api/merken", { zuege: aktuell.zuege.slice(0, index + 1) }); meldung(r.meldung || r.fehler); }
   catch (e) { meldung(e.message); }
 }
-$("#chat-form").addEventListener("submit", e => { e.preventDefault(); const t = $("#chat-text"); const v = t.value; t.value = ""; senden(v); });
-$("#chat-text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chat-form").requestSubmit(); } });
-$("#neues-gespraech").addEventListener("click", neuesGespraech);
-$("#temperatur").addEventListener("input", e => ($("#temp-wert").textContent = e.target.value));
+const textfeld = $("#text");
+function feldHoehe() { textfeld.style.height = "auto"; textfeld.style.height = Math.min(220, textfeld.scrollHeight) + "px"; }
+textfeld.addEventListener("input", feldHoehe);
+textfeld.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#eingabe").requestSubmit(); } });
+$("#eingabe").addEventListener("submit", e => { e.preventDefault(); const t = textfeld.value; if (!laeuftChat) { textfeld.value = ""; feldHoehe(); } senden(t); });
+$("#neuer-chat").addEventListener("click", neuesGespraech);
+$("#menue").addEventListener("click", () => $("#leiste").classList.toggle("offen"));
+
+// ------------------------------------------------------------------ Tafeln öffnen/schließen
+function tafel(id) {
+  for (const t of ["wissen", "einst"]) $("#" + t).hidden = t !== id;
+  $("#abdunkeln").hidden = !id;
+  $("#leiste").classList.remove("offen");
+  if (id === "wissen") { wissenSchluessel = null; wissenZeigen(); }
+  if (id === "einst") { kurveZeit = 0; einstellungenZeigen(); }
+}
+$("#wissen-auf").addEventListener("click", () => tafel("wissen"));
+$("#einst-auf").addEventListener("click", () => tafel("einst"));
+$("#abdunkeln").addEventListener("click", () => tafel(null));
+document.querySelectorAll("[data-zu]").forEach(b => b.addEventListener("click", () => tafel(null)));
+document.addEventListener("keydown", e => { if (e.key === "Escape") tafel(null); });
 
 // ------------------------------------------------------------------ Diagramm (Linien)
 // Reihen: [{name, farbe (CSS-Variable), punkte: [[x, y], ...]}]
@@ -220,7 +363,7 @@ function linienDiagramm(ziel, reihen, opt = {}) {
   ziel.replaceChildren();
   reihen = reihen.filter(r => r.punkte.length);
   if (!reihen.length) { ziel.append(el("p", { class: "leise", text: opt.leer || "Noch keine Daten." })); return; }
-  const B = Math.max(320, ziel.clientWidth), H = opt.hoehe || 260, R = { o: 12, r: 140, u: 28, l: 44 };
+  const B = Math.max(320, ziel.clientWidth), H = opt.hoehe || 220, R = { o: 12, r: 120, u: 28, l: 44 };
   const alle = reihen.flatMap(r => r.punkte);
   const xmin = Math.min(...alle.map(p => p[0])), xmax = Math.max(...alle.map(p => p[0]));
   let ymin = opt.ymin ?? Math.min(...alle.map(p => p[1])), ymax = opt.ymax ?? Math.max(...alle.map(p => p[1]));
@@ -237,7 +380,7 @@ function linienDiagramm(ziel, reihen, opt = {}) {
     raster.append(s("line", { x1: R.l, x2: B - R.r, y1: Y(v), y2: Y(v) }));
     const t = s("text", { x: R.l - 6, y: Y(v) + 4, "text-anchor": "end" }); t.textContent = (opt.yFormat || zahl)(v); achse.append(t);
   }
-  for (const v of schoeneSchritte(xmin, xmax, 6)) {
+  for (const v of schoeneSchritte(xmin, xmax, 5)) {
     const t = s("text", { x: X(v), y: H - 8, "text-anchor": "middle" }); t.textContent = (opt.xFormat || zahl)(v); achse.append(t);
   }
   svg.append(raster, achse);
@@ -248,17 +391,15 @@ function linienDiagramm(ziel, reihen, opt = {}) {
     const letzt = r.punkte[r.punkte.length - 1];
     enden.push({ r, y: Y(letzt[1]), x: X(letzt[0]), wert: letzt[1] });
   }
-  // Beschriftung am Linienende, ohne Überlappung
-  if (reihen.length <= 4) {
+  if (reihen.length <= 4) {   // Beschriftung am Linienende, ohne Überlappung
     enden.sort((a, b) => a.y - b.y);
     for (let i = 1; i < enden.length; i++) if (enden[i].y - enden[i - 1].y < 14) enden[i].y = enden[i - 1].y + 14;
     for (const e of enden) {
       const t = s("text", { class: "beschriftung", x: e.x + 8, y: e.y + 4 });
-      const name = e.r.name.length > 16 ? e.r.name.slice(0, 15) + "…" : e.r.name;
+      const name = e.r.name.length > 12 ? e.r.name.slice(0, 11) + "…" : e.r.name;
       t.textContent = `${name} ${(opt.yFormat || zahl)(e.wert)}`; svg.append(t);
     }
   }
-  // Hover: Fadenkreuz + Tooltip
   const kreuz = s("line", { class: "kreuz", y1: R.o, y2: H - R.u, visibility: "hidden" });
   const punkte = reihen.map(r => s("circle", { r: 4, fill: `var(${r.farbe})`, stroke: "var(--flaeche)", "stroke-width": 2, visibility: "hidden" }));
   const flaeche = s("rect", { x: R.l, y: R.o, width: B - R.l - R.r, height: H - R.o - R.u, fill: "transparent" });
@@ -282,205 +423,103 @@ function linienDiagramm(ziel, reihen, opt = {}) {
   ziel.append(svg);
 }
 
-// ------------------------------------------------------------------ Wissen
-function kachel(titel, wert, unter) {
-  return el("div", { class: "kachel" }, el("div", { class: "titel", text: titel }), el("div", { class: "wert", text: wert }), el("div", { class: "unter", text: unter }));
-}
+// ------------------------------------------------------------------ Was sie weiß
+function kachel(titel, wert) { return el("div", { class: "kachel" }, el("div", { class: "t", text: titel }), el("div", { class: "w", text: wert })); }
 let wissenSchluessel = null;
-async function wissenZeigen(erzwingen) {
+async function wissenZeigen() {
+  if (!S) return;
   const meta = S.meta || {}, basis = S.modelle["basis.pt"], chat = S.modelle["chat.pt"];
-  const ziel = basis ? 20 * basis.parameter : 0;
-  $("#wissen-kacheln").replaceChildren(
-    kachel("Gehirn", basis ? tokens(basis.parameter) + " Parameter" : "–", basis ? "Größe: " + (basis.groesse || "?") : "noch nicht trainiert"),
-    kachel("Trainiert", basis ? zahl(Math.min(999, 100 * basis.tokens_gesehen / ziel)) + " %" : "0 %",
-      basis ? `${tokens(basis.tokens_gesehen)} von ${tokens(ziel)} Tokens gesehen` : "Faustregel: 20 Tokens pro Parameter"),
-    kachel("Lernmaterial", tokens(meta.tokens) + " Tokens", meta.tokens ? `≈ ${zahl(meta.tokens / 3e8, 1)} GB · ${zahl(meta.dateien)} Dateien` : "noch nichts vorbereitet"),
-    kachel("Lerngespräche", zahl(meta.chat_gespraeche || 0), chat ? "Gesprächs-Training: erledigt" : "Gesprächs-Training: fehlt"));
-
-  $("#empfehlungen").replaceChildren(...(S.empfehlungen.length ? S.empfehlungen : [["info", "Nichts Dringendes. Mehr Material und mehr Training machen sie immer besser."]])
-    .map(([w, t]) => el("li", {}, el("span", { class: "marke-stufe " + w, text: { wichtig: "Wichtig", hinweis: "Hinweis", info: "Info" }[w] }), el("span", { text: t }))));
-
   const messung = S.letzte_messung, bereiche = meta.bereiche || {};
+  const gemessen = Object.entries(messung?.bereiche || {});
+  // Gesamtstand: Durchschnitt der Bereiche, gewichtet nach Materialmenge
+  let summe = 0, gewicht = 0;
+  for (const [b, m] of gemessen) { const g = bereiche[b]?.tokens || 1; summe += m.prozent * g; gewicht += g; }
+  const gesamt = gewicht ? Math.round(summe / gewicht) : null;
+  $("#w-stand").textContent = gesamt == null ? "–" : gesamt + " %";
+  $("#w-stand-text").textContent = gesamt == null ? (basis ? "Wird beim nächsten Lernen gemessen." : "Sie hat noch nichts gelernt.")
+    : gesamt < 20 ? "Sie fängt gerade erst an." : gesamt < 40 ? "Sie erkennt erste Muster." : gesamt < 60 ? "Sie versteht schon einiges."
+    : gesamt < 80 ? "Sie kennt sich gut aus." : "Sie kennt dein Material sehr gut.";
+  $("#w-kacheln").replaceChildren(
+    kachel("Gehirn", basis ? tokens(basis.parameter) + " Parameter" : "–"),
+    kachel("Gelesen", basis ? tokens(basis.tokens_gesehen) + " Wörter" : "–"),
+    kachel("Lernmaterial", meta.dateien ? zahl(meta.dateien) + " Dateien" : "–"));
+  $("#w-tipps").replaceChildren(...(S.empfehlungen.length ? S.empfehlungen : [["info", chat ? "Nichts Dringendes. Mehr Material macht sie immer besser." : "Gib ihr Dateien und klicke auf „Jetzt lernen“."]])
+    .map(([w, t]) => el("li", {}, el("span", { class: "marke-stufe " + w, text: { wichtig: "Wichtig", hinweis: "Tipp", info: "Info" }[w] }), el("span", { text: t }))));
   const namen = Object.keys(bereiche);
-  if (!namen.length) $("#bereiche").replaceChildren(el("p", { class: "leise", text: "Noch kein Material vorbereitet." }));
-  else {
-    const zeilen = namen.map(b => {
-      const m = messung?.bereiche?.[b];
-      return el("tr", {}, el("td", { text: b }),
-        el("td", { style: "width:35%" }, el("div", { class: "balken", title: m ? `Fehler ${m.fehler}` : "" }, el("div", { style: `width:${m ? m.prozent : 0}%` }))),
-        el("td", { class: "zahl", text: m ? m.prozent + " %" : "–" }),
-        el("td", { text: m ? m.stufe : (bereiche[b].pruef_datei && !messung ? "noch nicht gemessen" : "zu wenig zum Messen") }),
-        el("td", { class: "zahl", text: tokens(bereiche[b].tokens) }));
-    });
-    $("#bereiche").replaceChildren(el("table", { class: "balken-tabelle" },
-      el("thead", {}, el("tr", {}, ["Bereich", "Verständnis", "", "Stufe", "Material"].map(t => el("th", { text: t })))), el("tbody", {}, zeilen)));
-  }
+  $("#w-bereiche").replaceChildren(...(namen.length ? namen.map(b => {
+    const m = messung?.bereiche?.[b];
+    return el("div", { class: "bereich" },
+      el("div", {}, b, el("span", { class: "unter", text: (m ? m.stufe + " · " : "") + tokens(bereiche[b].tokens) + " Wörter Material" })),
+      el("div", { class: "balken" }, el("div", { style: `width:${m ? m.prozent : 0}%` })),
+      el("div", { class: "wert", text: m ? m.prozent + " %" : "–" }));
+  }) : [el("p", { class: "leise", text: "Noch kein Material gelernt." })]));
 
-  // Diagramm und Proben nur neu zeichnen, wenn es eine neue Messung gibt
   const schluessel = JSON.stringify([messung?.zeit, messung?.schritt, messung?.modell, namen.length]);
-  if (schluessel === wissenSchluessel && !erzwingen) return;
+  if (schluessel === wissenSchluessel) return;
   wissenSchluessel = schluessel;
   let w;
   try { w = await api("/api/wissen"); } catch { return; }
-  const mess = w.messungen || [];
-  const modellName = messung?.modell;
-  // Zeitachse: gesehene Tokens (zählt auch über Dazulernen hinweg immer weiter)
-  const eigene = mess.filter(m => m.modell === modellName).sort((a, b) => a.tokens_gesehen - b.tokens_gesehen);
-  const top = namen.slice(0, 4), farben = ["--s1", "--s2", "--s3", "--s4"];
-  linienDiagramm($("#entwicklung"), top.map((b, i) => ({ name: b, farbe: farben[i],
+  const eigene = (w.messungen || []).filter(m => m.modell === messung?.modell).sort((a, b) => a.tokens_gesehen - b.tokens_gesehen);
+  const farben = ["--s1", "--s2", "--s3", "--s4"];
+  linienDiagramm($("#w-entwicklung"), namen.slice(0, 4).map((b, i) => ({ name: b, farbe: farben[i],
     punkte: eigene.filter(m => m.bereiche[b]).map(m => [m.tokens_gesehen, m.bereiche[b].prozent]) })),
-    { ymin: 0, ymax: 100, yFormat: v => zahl(v) + " %", xFormat: tokens, xName: "Tokens gesehen:", titel: "Verständnis pro Bereich über das Training", leer: "Nach dem ersten Speichern im Training erscheint hier die Entwicklung." });
-
+    { ymin: 0, ymax: 100, yFormat: v => zahl(v) + " %", xFormat: tokens, xName: "Gelesen:", titel: "Verständnis pro Bereich", leer: "Erscheint nach dem ersten Lernen." });
   const mitProben = eigene.filter(m => m.proben?.length);
-  const box = $("#proben");
-  if (!mitProben.length) { box.replaceChildren(el("p", { class: "leise", text: "Noch keine Proben beantwortet." })); return; }
+  if (!mitProben.length) { $("#w-proben").replaceChildren(el("p", { class: "leise", text: "Noch keine Proben beantwortet." })); return; }
   const erste = mitProben[0], letzte = mitProben[mitProben.length - 1];
-  box.replaceChildren(...letzte.proben.map((p, i) => el("div", { class: "probe" }, el("div", { class: "frage", text: p.probe }),
-    el("div", { class: "probe-vergleich" },
-      el("div", {}, el("span", { class: "leise", text: `Früher (nach ${tokens(erste.tokens_gesehen)} Tokens)` }), el("pre", { text: erste.proben[i]?.antwort ?? "–" })),
-      el("div", {}, el("span", { class: "leise", text: `Jetzt (nach ${tokens(letzte.tokens_gesehen)} Tokens)` }), el("pre", { text: p.antwort || "(leer)" }))))));
+  $("#w-proben").replaceChildren(...letzte.proben.map((p, i) => el("div", { class: "probe" }, el("div", { class: "frage", text: p.probe }),
+    el("span", { class: "leise", text: "Früher" }), el("pre", { text: erste.proben[i]?.antwort ?? "–" }),
+    el("span", { class: "leise", text: "Jetzt" }), el("pre", { text: p.antwort || "(leer)" }))));
 }
 
-// ------------------------------------------------------------------ Lernmaterial
-function materialZeigen() {
-  const meta = S.meta || {};
+// ------------------------------------------------------------------ Einstellungen
+let kurveZeit = 0;
+function einstellungenZeigen() {
+  if (!S) return;
+  const a = S.anpassungen || {};
+  $("#farben").replaceChildren(...Object.entries(FARBEN).map(([n, f]) => el("button", {
+    class: (a.farbe || "#257de0") === f ? "an" : "", style: `background:${f}`, title: n, "aria-label": "Farbe " + n,
+    onclick: () => anpassen("farbe " + n) })));
+  document.querySelectorAll("#modus button").forEach(b => b.classList.toggle("an", b.dataset.m === (a.modus || "automatisch")));
+  $("#knopf-liste").replaceChildren(...(a.knoepfe?.length ? [el("p", { class: "leise", text: "Eigene Knöpfe:" }),
+    el("ul", { class: "liste" }, a.knoepfe.map(k => el("li", {}, el("span", { text: k.text }),
+      el("button", { class: "mini", text: "Entfernen", onclick: () => anpassen("knopf_weg " + k.text) }))))] : []));
   $("#quellen").replaceChildren(...S.quellen.map(q => el("li", {},
-    el("span", {}, q.pfad, q.eigen ? el("span", { class: "leise", text: "  (Standard-Ordner)" }) : null, q.da ? null : el("span", { class: "fehlt", text: "  nicht gefunden" })),
-    q.eigen ? null : el("button", { class: "knopf klein", text: "Entfernen", onclick: async () => { await api("/api/quellen", { aktion: "weg", pfad: q.pfad }); aktualisieren(); } }))));
-  $("#material-info").textContent = meta.tokens
-    ? `Zuletzt vorbereitet: ${meta.zeit || "?"} · ${zahl(meta.dateien)} Dateien · ${tokens(meta.tokens)} Tokens (≈ ${zahl(meta.tokens / 3e8, 1)} GB). Nach neuem Material erneut vorbereiten.`
-    : "Noch nichts vorbereitet. Ordner anmelden oder Dateien hochladen, dann 'Material vorbereiten'.";
-  const b = meta.bereiche || {}, max = Math.max(1, ...Object.values(b).map(v => v.tokens));
-  $("#material-bereiche").replaceChildren(Object.keys(b).length ? el("table", { class: "balken-tabelle" },
-    el("thead", {}, el("tr", {}, ["Bereich", "", "Tokens", "Dateien", "Größe"].map(t => el("th", { text: t })))),
-    el("tbody", {}, Object.entries(b).map(([n, v]) => el("tr", {}, el("td", { text: n }),
-      el("td", { style: "width:40%" }, el("div", { class: "balken" }, el("div", { style: `width:${100 * v.tokens / max}%` }))),
-      el("td", { class: "zahl", text: tokens(v.tokens) }), el("td", { class: "zahl", text: zahl(v.dateien) }),
-      el("td", { class: "zahl", text: bytes(v.bytes) }))))) : "");
-  $("#gespraech-info").textContent = `${S.gespraech_dateien} Gesprächsdatei(en) im Ordner · ${zahl(meta.chat_gespraeche || 0)} Gespräche vorbereitet`;
-  $("#neu-info").textContent = S.neu_dateien ? `${S.neu_dateien} Datei(en) warten im Ordner neu/` : "Der Ordner neu/ ist leer.";
+    el("span", {}, q.eigen ? `Hinzugefügte Dateien (${zahl(S.hochgeladen)})` : q.pfad, q.da ? null : el("span", { class: "leise", text: "  · nicht gefunden" })),
+    q.eigen ? null : el("button", { class: "mini", text: "Entfernen", onclick: async () => { await api("/api/quellen", { aktion: "weg", pfad: q.pfad }); aktualisieren(); } }))));
+  $("#ordner-waehlen").hidden = !S.windows;
+  $("#werkzeug-liste").replaceChildren(...S.werkzeuge.map(w => el("div", { class: "wz" }, el("code", { text: w.name }), " – " + w.beschreibung,
+    w.bestaetigen ? el("span", { class: "leise", text: " (fragt vorher)" }) : null)));
+  $("#geraet").textContent = "Rechnet mit: " + S.geraet_name;
+  const p = $("#protokoll"), unten = p.scrollTop + p.clientHeight >= p.scrollHeight - 5;
+  p.textContent = S.aufgabe.log || "(noch nichts)"; if (unten) p.scrollTop = p.scrollHeight;
+  if ($(".profi").open && Date.now() - kurveZeit > 10000) {
+    kurveZeit = Date.now();
+    const modell = S.training?.modell || (S.modelle["chat.pt"] ? "chat.pt" : "basis.pt");
+    api("/api/verlauf?modell=" + encodeURIComponent(modell)).then(v =>
+      linienDiagramm($("#lernkurve"), [{ name: "Training", farbe: "--s1", punkte: v.fehler }, { name: "Prüfung", farbe: "--s2", punkte: v.val }],
+        { yFormat: x => zahl(x, 2), xName: "Schritt", titel: "Fehler über die Lernschritte", leer: "Noch kein Training." })).catch(() => {});
+  }
 }
+document.querySelectorAll("#modus button").forEach(b => b.addEventListener("click", () => anpassen("modus " + b.dataset.m)));
+$("#schrift-kleiner").addEventListener("click", () => anpassen("schrift kleiner"));
+$("#schrift-groesser").addEventListener("click", () => anpassen("schrift größer"));
+$("#rueckgaengig").addEventListener("click", () => anpassen("rückgängig"));
+$("#zuruecksetzen").addEventListener("click", async () => { await api("/api/anpassung", { befehl: "zuruecksetzen" }); meldung("Aussehen zurückgesetzt."); aktualisieren(); });
+$(".profi").addEventListener("toggle", () => { kurveZeit = 0; einstellungenZeigen(); });
+$("#temperatur").addEventListener("input", e => ($("#temp-wert").textContent = e.target.value));
 $("#quelle-form").addEventListener("submit", async e => {
   e.preventDefault();
-  try { await api("/api/quellen", { aktion: "hinzu", pfad: $("#quelle-pfad").value.trim() }); $("#quelle-pfad").value = ""; meldung("Ordner angemeldet. Jetzt 'Material vorbereiten'."); aktualisieren(); }
+  try { await api("/api/quellen", { aktion: "hinzu", pfad: $("#quelle-pfad").value.trim() }); $("#quelle-pfad").value = ""; meldung("Ordner angemeldet. Jetzt kannst du „Jetzt lernen“ klicken."); aktualisieren(); }
   catch (err) { meldung(err.message); }
 });
-// Desktop-App: echter Ordner-Auswahldialog
-window.addEventListener("pywebviewready", () => {
-  const k = $("#ordner-waehlen"); k.hidden = false;
-  k.addEventListener("click", async () => { const p = await window.pywebview.api.ordner_waehlen(); if (p) $("#quelle-pfad").value = p; });
+$("#ordner-waehlen").addEventListener("click", async () => {
+  meldung("Ordner-Auswahl öffnet sich …");
+  try { const r = await api("/api/ordner_waehlen", {}); if (r.pfad) $("#quelle-pfad").value = r.pfad; } catch (e) { meldung(e.message); }
 });
-
-// Hochladen in Stücken (auch für sehr große Dateien)
-const STUECK = 8 * 1024 * 1024;
-async function hochladen(dateien) {
-  dateien = dateien.filter(d => d.size > 0);
-  if (!dateien.length) return;
-  const gesamt = dateien.reduce((s, d) => s + d.size, 0);
-  let fertig = 0;
-  const balken = $("#hochladen-balken"); balken.hidden = false;
-  for (const [i, d] of dateien.entries()) {
-    const name = d.relPfad || d.webkitRelativePath || d.name;
-    for (let v = 0; v < d.size || v === 0; v += STUECK) {
-      const teil = d.slice(v, v + STUECK);
-      const letzt = v + STUECK >= d.size;
-      const r = await fetch(`/api/hochladen?name=${encodeURIComponent(name)}&versatz=${v}&fertig=${letzt ? 1 : 0}`, { method: "PUT", body: teil });
-      if (!r.ok) { meldung("Fehler beim Hochladen von " + name); return; }
-      fertig += teil.size; balken.value = fertig / gesamt;
-      $("#hochladen-stand").textContent = `${i + 1}/${dateien.length} Dateien · ${zahl(fertig / 1e6, 1)} von ${zahl(gesamt / 1e6, 1)} MB`;
-      if (letzt) break;
-    }
-  }
-  meldung("Hochgeladen nach daten/hochgeladen. Jetzt 'Material vorbereiten'.");
-}
-async function eintraegeLesen(eintrag, pfad = "") {
-  if (eintrag.isFile) return [await new Promise(ok => eintrag.file(f => { f.relPfad = pfad + f.name; ok(f); }))];
-  const leser = eintrag.createReader(), alle = [];
-  for (;;) { const teil = await new Promise(ok => leser.readEntries(ok)); if (!teil.length) break; alle.push(...teil); }
-  return (await Promise.all(alle.map(e => eintraegeLesen(e, pfad + eintrag.name + "/")))).flat();
-}
-const ablage = $("#ablage");
-ablage.addEventListener("dragover", e => { e.preventDefault(); ablage.classList.add("drueber"); });
-ablage.addEventListener("dragleave", () => ablage.classList.remove("drueber"));
-ablage.addEventListener("drop", async e => {
-  e.preventDefault(); ablage.classList.remove("drueber");
-  const eintraege = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
-  hochladen(eintraege.length ? (await Promise.all(eintraege.map(x => eintraegeLesen(x)))).flat() : [...e.dataTransfer.files]);
-});
-$("#datei-wahl").addEventListener("change", e => hochladen([...e.target.files]));
-$("#ordner-wahl").addEventListener("change", e => hochladen([...e.target.files]));
-
-// ------------------------------------------------------------------ Aufgaben & Training
-async function aufgabe(art, optionen = {}) {
-  try { await api("/api/aufgabe", { art, optionen }); meldung("Gestartet. Fortschritt im Reiter 'Training'."); aktualisieren(); }
-  catch (e) { meldung(e.message); }
-}
-document.addEventListener("click", e => { const b = e.target.closest("[data-aufgabe]"); if (b) aufgabe(b.dataset.aufgabe); });
-$("#vortraining-start").addEventListener("click", () => aufgabe("vortraining", { groesse: $("#groesse").value, schritte: +$("#schritte").value }));
-$("#weiter-start").addEventListener("click", () => aufgabe("vortraining", { weiter: true, schritte: +$("#weitere-schritte").value }));
-$("#chat-start").addEventListener("click", () => aufgabe("chat_training", { schritte: +$("#chat-schritte").value }));
-$("#stopp").addEventListener("click", async () => meldung((await api("/api/stopp", {})).meldung));
-$("#kurve-modell").addEventListener("change", () => { kurveGewaehlt = true; kurveZeit = 0; trainingZeigen(); });
-$("#groesse").addEventListener("change", groesseHinweis);
-
-const VRAM = { test: "keine Grafikkarte nötig", klein: "ab 6–8 GB", mittel: "ab 12 GB", gross: "ab 24 GB", riesig: "48 GB oder 2 Karten" };
-function groesseHinweis() {
-  const g = S?.groessen?.[$("#groesse").value];
-  if (!g) return;
-  $("#groesse-hinweis").textContent = `${tokens(g.parameter)} Parameter · Grafikkarte ${VRAM[$("#groesse").value]} · ideal ab ${tokens(20 * g.parameter)} Tokens Material`;
-}
-let kurveZeit = 0, kurveGewaehlt = false;
-function trainingZeigen() {
-  const t = S.training, a = S.aufgabe, stand = $("#training-stand");
-  if (t.laeuft && !kurveGewaehlt && t.modell) { $("#kurve-modell").value = t.modell; kurveGewaehlt = true; kurveZeit = 0; }
-  if (!$("#groesse").options.length) {
-    const gb = +((S.geraet_name.match(/\((\d+) GB\)/) || [])[1] || 0);
-    const vorschlag = gb >= 40 ? "riesig" : gb >= 22 ? "gross" : gb >= 11 ? "mittel" : gb >= 6 ? "klein" : "test";
-    for (const [n, g] of Object.entries(S.groessen)) $("#groesse").append(el("option", { value: n, selected: n === vorschlag, text: `${n} (${tokens(g.parameter)})` }));
-    groesseHinweis();
-  }
-  const basis = S.modelle["basis.pt"];
-  $("#neues-training").hidden = !!basis; $("#weiter-training").hidden = !basis;
-  if (basis) $("#basis-info").textContent = `Vorhanden: basis.pt · ${basis.groesse || "?"} · ${zahl(basis.schritt)} Schritte · ${tokens(basis.tokens_gesehen)} Tokens gesehen. Ganz neu anfangen: modelle/basis.pt umbenennen.`;
-
-  if (t.laeuft) {
-    const anteil = (t.schritt - t.von) / Math.max(1, t.gesamt - t.von);
-    stand.replaceChildren(el("div", { class: "zeile zwischen" }, el("h2", { text: (t.modus === "chat" ? "Gesprächs-Training" : "Vortraining") + " läuft" }),
-      el("span", { class: "leise", text: t.messung ? "misst gerade das Wissen …" : "" })),
-      el("div", { class: "fortschritt" }, el("div", { style: `width:${100 * anteil}%` })),
-      el("div", { class: "werte" },
-        el("div", {}, "Schritt", el("b", { text: `${zahl(t.schritt)} / ${zahl(t.gesamt)}` })),
-        el("div", {}, "Fehler", el("b", { text: t.fehler != null ? zahl(t.fehler, 3) : "–" })),
-        el("div", {}, "Prüf-Fehler", el("b", { text: t.val != null ? zahl(t.val, 3) : "–" })),
-        el("div", {}, "Geschwindigkeit", el("b", { text: t.tokens_pro_s ? tokens(t.tokens_pro_s) + " Tokens/s" : "–" })),
-        el("div", {}, "Restzeit", el("b", { text: dauer(t.rest_s) })),
-        el("div", {}, "Gerät", el("b", { text: t.geraet === "cuda" ? "Grafikkarte" : t.geraet }))));
-  } else {
-    stand.replaceChildren(el("h2", { text: a.laeuft ? a.name + " läuft …" : "Gerade läuft kein Training" }),
-      el("p", { class: "leise", text: a.laeuft ? "Details im Protokoll unten." : (a.rc != null ? `Letzte Aufgabe (${a.name}) beendet${a.rc ? " mit Fehler, siehe Protokoll" : ""}.` : "Wähle unten, was sie lernen soll.") }));
-  }
-  const p = $("#protokoll"), unten = p.scrollTop + p.clientHeight >= p.scrollHeight - 5;
-  p.textContent = a.log || "(noch nichts)"; if (unten) p.scrollTop = p.scrollHeight;
-
-  if (Date.now() - kurveZeit > 10000) {
-    kurveZeit = Date.now();
-    api("/api/verlauf?modell=" + encodeURIComponent($("#kurve-modell").value)).then(v =>
-      linienDiagramm($("#lernkurve"), [{ name: "Training", farbe: "--s1", punkte: v.fehler }, { name: "Prüfung", farbe: "--s2", punkte: v.val }],
-        { yFormat: x => zahl(x, 2), xName: "Schritt", titel: "Fehler über die Lernschritte", leer: "Noch kein Training für dieses Modell." }));
-  }
-}
-
-// ------------------------------------------------------------------ Werkzeuge
-function werkzeugeZeigen() {
-  $("#werkzeug-liste").replaceChildren(el("table", { class: "balken-tabelle" },
-    el("thead", {}, el("tr", {}, ["Name", "Was es macht", "Beispiel-Eingabe", "Fragt vorher"].map(t => el("th", { text: t })))),
-    el("tbody", {}, S.werkzeuge.map(w => el("tr", {}, el("td", {}, el("code", { text: w.name })), el("td", { text: w.beschreibung }),
-      el("td", {}, el("code", { text: w.beispiel || "–" })), el("td", { text: w.bestaetigen ? "ja" : "nein" }))))));
-}
-$("#werkzeuge-neu").addEventListener("click", async () => { await api("/api/werkzeuge/neu_laden", {}); aktualisieren(); meldung("Werkzeuge neu geladen."); });
 
 // ------------------------------------------------------------------ Start
 aktuell = gespraeche[0] || null;
 if (!aktuell) neuesGespraech(); else chatZeigen();
-aktualisieren();
-window.addEventListener("resize", () => { kurveZeit = 0; if (reiter === "wissen") wissenZeigen(true); if (reiter === "training") trainingZeigen(); });
+aktualisieren().then(chatZeigen);
+window.addEventListener("resize", () => { wissenSchluessel = null; kurveZeit = 0; });

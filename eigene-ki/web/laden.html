@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Meine KI</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; font: 15px/1.6 system-ui, "Segoe UI", sans-serif; background: #fbfbfa; color: #6b6b66; }
+  @media (prefers-color-scheme: dark) { body { background: #1f1f1e; color: #9d9d97; } }
+  .logo { width: 56px; height: 56px; border-radius: 50%; background: #257de0; position: relative; margin: 0 auto 1rem; animation: atmen 1.6s ease-in-out infinite; }
+  .logo::before, .logo::after { content: ""; position: absolute; top: 21px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+  .logo::before { left: 15px; } .logo::after { right: 15px; }
+  @keyframes atmen { 50% { transform: scale(.92); opacity: .75; } }
+</style>
+</head>
+<body>
+<div><div class="logo"></div><div id="text">Wird gestartet …</div></div>
+<script>
+  // Wartet, bis die App bereit ist (ein Bild vom App-Server lädt), und wechselt dann zu ihr.
+  const ziel = new URLSearchParams(location.search).get("ziel") || "http://127.0.0.1:7860/";
+  let versuche = 0;
+  function pruefen() {
+    const bild = new Image();
+    bild.onload = () => location.replace(ziel);
+    bild.onerror = () => { if (++versuche === 60) document.getElementById("text").textContent = "Dauert länger als sonst …"; setTimeout(pruefen, 500); };
+    bild.src = ziel + "bereit.gif?" + Date.now();
+  }
+  pruefen();
+</script>
+</body>
+</html>

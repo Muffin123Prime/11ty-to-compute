@@ -131,57 +131,57 @@ def tokens_text(n):
 
 
 def empfehlungen(meta, wissen, modelle, laeuft=False):
-    """Ehrliche Hinweise, was der KI noch fehlt. Jeder Hinweis: (Wichtigkeit, Text)."""
+    """Ehrliche Hinweise, was der KI noch fehlt. Jeder Hinweis: (Wichtigkeit, Text).
+    "Wörter" meint hier Tokens (Wortstücke), das ist für die Anzeige einfacher zu lesen."""
     tipps = []
     if not meta:
-        return [("wichtig", "Noch kein Lernmaterial vorbereitet. Lege Dateien in daten/ oder melde Ordner an, "
-                            "dann 'Material vorbereiten'.")]
+        return [("wichtig", "Sie hat noch kein Lernmaterial. Füge mit der Büroklammer Dateien hinzu "
+                            "und klicke auf „Jetzt lernen“.")]
     tokens = meta.get("tokens", 0)
     bereiche = meta.get("bereiche", {})
 
     basis = modelle.get("basis.pt")
     if not basis:
-        tipps.append(("wichtig", "Sie hat noch nichts gelernt. Starte das Vortraining."))
+        tipps.append(("wichtig", "Sie hat noch nichts gelernt. Klicke unten auf „Jetzt lernen“."))
     else:
         param = basis["parameter"]
         ziel = 20 * param   # Faustregel: 20 Tokens pro Parameter
         gesehen = basis.get("tokens_gesehen", 0)
-        if gesehen < ziel:
-            tipps.append(("wichtig" if gesehen < ziel / 3 else "hinweis",
-                          f"Training erst zu {100 * gesehen / ziel:.0f} % durch. Faustregel für ihre Größe: "
-                          f"{tokens_text(ziel)} Tokens sehen, bisher waren es {tokens_text(gesehen)} – Weitertrainieren lohnt sich."))
         if tokens < ziel / 4:
             fehlen_gb = (ziel / 4 - tokens) / 300e6
-            tipps.append(("hinweis", f"Für ihre Größe ist wenig Material da ({tokens_text(tokens)} Tokens). "
-                                     f"Etwa {zahl_text(max(fehlen_gb, 0.1))} GB mehr würden helfen, sonst lernt sie eher auswendig."))
+            tipps.append(("wichtig" if tokens < ziel / 40 else "hinweis",
+                          f"Mehr Material! Bisher {tokens_text(tokens)} Wörter. Für ihre Gehirngröße wären etwa "
+                          f"{zahl_text(max(fehlen_gb, 0.1))} GB mehr gut, sonst lernt sie eher auswendig, statt zu verstehen."))
+        elif gesehen < ziel / 2 and basis.get("schritt", 0) < basis.get("geplant", 0):
+            tipps.append(("hinweis", "Sie hat ihr Material noch nicht fertig gelernt. Klicke auf „Jetzt lernen“, "
+                                     "dann macht sie dort weiter."))
         if tokens > 60 * param:
-            tipps.append(("hinweis", "Sie hat mehr Material, als ihre Größe gut nutzen kann. "
-                                     "Eine größere Größe würde mehr daraus machen (wenn die Grafikkarte reicht)."))
+            tipps.append(("hinweis", "Sie hat mehr Material, als ihr Gehirn gut nutzen kann. "
+                                     "Ein größeres Gehirn würde mehr daraus machen (wenn die Grafikkarte reicht)."))
 
     if bereiche.get("Text Deutsch", {}).get("tokens", 0) < 5e6:
         tipps.append(("hinweis", "Kaum deutscher Text. Damit sie gut Deutsch kann: Bücher, Artikel, "
                                  "Wikipedia-Abzug oder eigene Texte hinzufügen."))
     wenig = [b for b, v in bereiche.items() if v["tokens"] < 2e6]
     if wenig:
-        tipps.append(("info", "Wenig Material (unter 2 Mio. Tokens) in: " + ", ".join(wenig) +
-                      ". Dort lernt sie kaum etwas, bis mehr dazukommt."))
+        tipps.append(("info", "Wenig Material in: " + ", ".join(wenig) +
+                      ". Dort lernt sie kaum etwas, bis mehr dazukommt (ab etwa 2 Mio. Wörtern)."))
 
     letzte = (wissen.get("messungen") or [{}])[-1].get("bereiche", {})
     if letzte:
         schwach = sorted(((v["fehler"], b) for b, v in letzte.items()), reverse=True)[:2]
         for f, b in schwach:
-            if f > 3.0:
-                if b not in wenig:
-                    tipps.append(("info", f"Schwach trotz Material: {b} ({stufe(f)}). Mehr Training hilft."))
+            if f > 3.0 and b not in wenig:
+                tipps.append(("info", f"Noch schwach in {b} ({stufe(f)}). Mehr Material dazu hilft am meisten."))
 
     if basis and "chat.pt" not in modelle:
-        tipps.append(("wichtig", "Gesprächs-Training fehlt. Bis dahin kann sie nur Text weiterschreiben, "
-                                 "nicht richtig auf Fragen antworten."))
+        tipps.append(("wichtig", "Sie kann noch nicht richtig antworten, nur Text weiterschreiben. "
+                                 "Klicke auf „Jetzt lernen“, dann lernt sie das Antworten."))
     if meta.get("chat_gespraeche", 0) and meta["chat_gespraeche"] < 2000:
-        tipps.append(("hinweis", f"Nur {zahl_text(meta['chat_gespraeche'], 0)} Lerngespräche. Ab einigen Tausend antwortet sie "
-                                 "deutlich zuverlässiger (z. B. 'Gespräche aus Code erzeugen' oder selbst schreiben)."))
+        tipps.append(("hinweis", f"Nur {zahl_text(meta['chat_gespraeche'], 0)} Lerngespräche. Ab einigen Tausend antwortet "
+                                 "sie zuverlässiger. Python-Code als Material erzeugt automatisch viele davon."))
     if laeuft:
-        tipps.insert(0, ("info", "Training läuft gerade."))
+        tipps.insert(0, ("info", "Sie lernt gerade."))
     return tipps
 
 
@@ -197,7 +197,7 @@ def modelle_uebersicht():
         info[name] = {"parameter": param, "schritt": stand.get("schritt", 0),
                       "tokens_gesehen": stand.get("tokens_gesehen", 0), "konfig": stand["konfig"],
                       "groesse": stand.get("groesse"), "geaendert": p.stat().st_mtime,
-                      "val_verlust": stand.get("val_verlust")}
+                      "val_verlust": stand.get("val_verlust"), "geplant": stand.get("geplant", 0)}
     return info
 
 

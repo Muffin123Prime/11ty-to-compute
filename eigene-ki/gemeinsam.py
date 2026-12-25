@@ -38,7 +38,7 @@ BEREICHE = {
     "Shell/PowerShell": {".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd"},
     "SQL": {".sql"},
     "Daten/Konfiguration": {".json", ".yaml", ".yml", ".toml", ".xml", ".csv", ".ini", ".cfg"},
-    "Text": {".txt", ".md", ".rst", ".tex", ".org"},
+    "Text": {".txt", ".md", ".rst", ".tex", ".org", ".docx", ".odt", ".pdf", ".rtf"},
 }
 ENDUNGEN = set().union(*BEREICHE.values())
 _ENDUNG_ZU_BEREICH = {e: b for b, es in BEREICHE.items() for e in es}
@@ -66,6 +66,13 @@ def geraet():
     if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
         return "mps"
     return "cpu"
+
+
+def vram_gb():
+    """Speicher der Grafikkarte in GB (0 ohne NVIDIA-Karte)."""
+    if torch.cuda.is_available():
+        return torch.cuda.get_device_properties(0).total_memory / 1024**3
+    return 0.0
 
 
 def geraet_name():
@@ -112,14 +119,52 @@ def dateien_finden(ordner):
                 yield p
 
 
+def _xml_text(xml, absatz_tag):
+    import html
+    xml = re.sub(rf"</{absatz_tag}>", "\n", xml)
+    return html.unescape(re.sub(r"<[^>]+>", "", xml))
+
+
+def _dokument_lesen(pfad):
+    """Word (.docx), LibreOffice (.odt), PDF und RTF als reinen Text lesen."""
+    endung = pfad.suffix.lower()
+    if endung in (".docx", ".odt"):
+        import zipfile
+        with zipfile.ZipFile(pfad) as z:
+            if endung == ".docx":
+                return _xml_text(z.read("word/document.xml").decode("utf-8", "replace"), "w:p")
+            return _xml_text(z.read("content.xml").decode("utf-8", "replace"), "text:p")
+    if endung == ".pdf":
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            return None
+        return "\n".join((seite.extract_text() or "") for seite in PdfReader(pfad).pages)
+    if endung == ".rtf":
+        roh = pfad.read_bytes().decode("cp1252", "replace")
+        roh = re.sub(r"\\'([0-9a-f]{2})", lambda m: bytes([int(m.group(1), 16)]).decode("cp1252", "replace"), roh)
+        roh = re.sub(r"\\(par|line)\b ?", "\n", roh)
+        return re.sub(r"\\[a-z]+-?\d* ?|[{}]", "", roh)
+    return None
+
+
 def datei_lesen(pfad, max_bytes=5_000_000):
     try:
-        if pfad.stat().st_size > max_bytes:
-            return None   # riesige Einzeldateien (Logs, Datenbank-Abzüge) überspringen
-        text = pfad.read_text(encoding="utf-8")
-    except (UnicodeDecodeError, OSError):
+        if pfad.suffix.lower() in (".docx", ".odt", ".pdf", ".rtf"):
+            if pfad.stat().st_size > 50_000_000:
+                return None
+            text = _dokument_lesen(pfad)
+        else:
+            if pfad.stat().st_size > max_bytes:
+                return None   # riesige Einzeldateien (Logs, Datenbank-Abzüge) überspringen
+            roh = pfad.read_bytes()
+            try:
+                text = roh.decode("utf-8")
+            except UnicodeDecodeError:
+                text = roh.decode("cp1252", errors="replace")   # ältere Windows-Textdateien
+    except Exception:
         return None
-    return text if text.strip() else None
+    return text if text and text.strip() else None
 
 
 # ---------------------------------------------------------------- Laden

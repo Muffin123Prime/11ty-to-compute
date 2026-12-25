@@ -11,6 +11,7 @@ gerade offen hast, heimlich deine KI benutzen oder steuern kann.
 
 import argparse
 import json
+import base64
 import mimetypes
 import os
 import re
@@ -25,6 +26,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import werkzeuge
 import wissen
+from werkzeuge import oberflaeche
 from denken import Einstellungen, antworten, weiterschreiben
 from gemeinsam import (ARBEIT, MODELLE, ORDNER, STOPP_DATEI, bestes_modell, dateien_finden, geraet,
                        geraet_name, json_laden, meta_laden, modell_laden, quellen_laden,
@@ -63,6 +65,7 @@ class Aufgaben:
     """Startet lange Arbeiten (Vorbereiten, Training ...) als eigene Prozesse, eine nach der anderen."""
 
     BEFEHLE = {
+        "lernen": ["lernen.py"],
         "vorbereiten": ["daten_vorbereiten.py"],
         "vortraining": ["trainieren.py"],
         "chat_training": ["trainieren.py", "--modus", "chat"],
@@ -72,7 +75,7 @@ class Aufgaben:
         "dazulernen": ["dazulernen.py"],
         "wissen_messen": ["wissen.py"],
     }
-    NAMEN = {"vorbereiten": "Material vorbereiten", "vortraining": "Vortraining",
+    NAMEN = {"lernen": "Lernen", "vorbereiten": "Material vorbereiten", "vortraining": "Vortraining",
              "chat_training": "Gesprächs-Training", "gespraeche_aus_code": "Gespräche aus Code erzeugen",
              "werkzeug_uebungen": "Werkzeug-Übungen erzeugen",
              "gespraeche_vorbereiten": "Gespräche vorbereiten", "dazulernen": "Dazulernen",
@@ -87,8 +90,8 @@ class Aufgaben:
     def starten(self, art, zusatz):
         if self.laeuft():
             return f"Es läuft schon: {self.NAMEN[self.art]}"
-        if training_fremd_aktiv():
-            return "Es läuft schon ein Training (in einem anderen Fenster)."
+        if training_fremd_aktiv() or lernen_aktiv():
+            return "Sie lernt schon."
         ARBEIT.mkdir(exist_ok=True)
         befehl = [sys.executable, "-u", str(ORDNER / self.BEFEHLE[art][0])] + self.BEFEHLE[art][1:] + zusatz
         log = open(LOG_PFAD, "w", encoding="utf-8")
@@ -101,10 +104,14 @@ class Aufgaben:
         return None
 
     def stoppen(self):
-        if self.art in ("vortraining", "chat_training", "dazulernen") or training_fremd_aktiv():
+        if self.art in ("lernen", "vortraining", "chat_training", "dazulernen") or training_fremd_aktiv() or lernen_aktiv():
             ARBEIT.mkdir(exist_ok=True)
+            if (self.art == "lernen" and self.laeuft()) or lernen_aktiv():
+                (ARBEIT / "LERNEN_STOPP").touch()
             STOPP_DATEI.touch()   # Training speichert und beendet sich sauber
-            return "Training wird gespeichert und beendet ..."
+            if self.laeuft() and self.art not in ("lernen", "vortraining", "chat_training", "dazulernen"):
+                self.prozess.terminate()
+            return "Wird gespeichert und angehalten ..."
         if self.laeuft():
             self.prozess.terminate()
             return "Abgebrochen."
@@ -123,11 +130,22 @@ class Aufgaben:
                 "beginn": self.beginn, "rc": self.rc, "log": log}
 
 
+def gemerkt_anzahl():
+    ordner = ORDNER / "gespraeche" / "gemerkt"
+    return len(list(ordner.glob("*.txt"))) if ordner.exists() else 0
+
+
+def lernen_aktiv():
+    """Läuft "Jetzt lernen" (auch wenn das Fenster zwischendurch geschlossen war)?"""
+    s = json_laden(ARBEIT / "lernen.json")
+    return bool(s.get("aktiv")) and time.time() - s.get("puls", 0) < 60
+
+
 def training_fremd_aktiv():
     """Läuft ein Training, das nicht aus der App gestartet wurde (z. B. im Terminal)?"""
     s = json_laden(ARBEIT / "training.json")
     return bool(s.get("laeuft")) and time.time() - s.get("aktualisiert", 0) < 600 and not (
-        APP.aufgaben.laeuft() and APP.aufgaben.art in ("vortraining", "chat_training", "dazulernen"))
+        APP.aufgaben.laeuft() and APP.aufgaben.art in ("lernen", "vortraining", "chat_training", "dazulernen"))
 
 
 # ------------------------------------------------------------------ Zustand der App
@@ -137,6 +155,20 @@ class App:
         self.gehirn = Gehirn(dev)
         self.aufgaben = Aufgaben()
         self._modelle_cache = (None, {})
+        self.abdruck = (None, 0)
+        self.abdruck_neu = threading.Event()
+        threading.Thread(target=self._abdruck_schleife, daemon=True).start()
+
+    def _abdruck_schleife(self):
+        """Prüft im Hintergrund, ob neues Lernmaterial da ist (auch bei Gigabytes ohne die App zu bremsen)."""
+        import lernen
+        while True:
+            try:
+                self.abdruck = lernen.fingerabdruck()
+            except Exception:
+                pass
+            self.abdruck_neu.wait(20)
+            self.abdruck_neu.clear()
 
     def modelle(self):
         stempel = tuple((p.name, p.stat().st_mtime) for p in sorted(MODELLE.glob("*.pt"))) if MODELLE.exists() else ()
@@ -169,6 +201,13 @@ class App:
             "empfehlungen": wissen.empfehlungen(meta, wissen_daten, modelle, training.get("laeuft", False)),
             "werkzeuge": werkzeuge.liste(), "groessen": groessen,
             "letzte_messung": (wissen_daten.get("messungen") or [None])[-1],
+            "lernen": dict(json_laden(ARBEIT / "lernen.json"), aktiv=lernen_aktiv()),
+            "windows": os.name == "nt",
+            "ungelernt": bool(self.abdruck[1]) and self.abdruck[0] != json_laden(ARBEIT / "lernzustand.json").get("fingerabdruck"),
+            "dateien_gesamt": self.abdruck[1],
+            "hochgeladen": sum(1 for _ in dateien_finden(HOCHGELADEN)) if HOCHGELADEN.exists() else 0,
+            "anpassungen": oberflaeche.laden()[0],
+            "gemerkt_neu": max(0, gemerkt_anzahl() - json_laden(ARBEIT / "lernzustand.json").get("gemerkt_gelernt", 0)),
         }
 
 
@@ -250,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._erlaubt():
             return self._antwort(403, {"fehler": "nicht erlaubt"})
         url = urlparse(self.path)
+        if url.path == "/bereit.gif":   # für den Ladebildschirm: die App ist gestartet
+            return self._antwort(200, base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), "image/gif")
         if url.path == "/api/status":
             return self._antwort(200, APP.status())
         if url.path == "/api/wissen":
@@ -293,6 +334,7 @@ class Handler(BaseHTTPRequestHandler):
                 rest -= len(stueck)
         if q.get("fertig", ["0"])[0] == "1":
             teil.replace(ziel)
+            APP.abdruck_neu.set()
         return self._antwort(200, {"ok": True})
 
     def do_POST(self):
@@ -346,6 +388,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._antwort(200, {"ok": bool(r)})
         if pfad == "/api/stopp":
             return self._antwort(200, {"meldung": APP.aufgaben.stoppen()})
+        if pfad == "/api/ordner_waehlen":
+            return self._antwort(200, {"pfad": ordner_dialog()})
+        if pfad == "/api/anpassung":
+            if daten.get("befehl") == "zuruecksetzen":
+                oberflaeche.zuruecksetzen()
+                return self._antwort(200, {"meldung": "Aussehen zurückgesetzt."})
+            return self._antwort(200, {"meldung": oberflaeche.ausfuehren(str(daten.get("befehl", "")))})
         if pfad == "/api/werkzeuge/neu_laden":
             werkzeuge.alle(neu_laden=True)
             return self._antwort(200, {"werkzeuge": werkzeuge.liste()})
@@ -377,8 +426,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with g.sperre:   # immer nur eine Antwort gleichzeitig berechnen
                 if not g.bereit(daten.get("modell")):
-                    senden({"art": "text", "text": "Ich habe noch nichts gelernt. Starte zuerst das Training "
-                                                   "(Reiter 'Training')."})
+                    senden({"art": "text", "text": "Ich habe noch nichts gelernt. Füge mit der Büroklammer "
+                                                   "Dateien hinzu und klicke dann unten auf „Jetzt lernen“."})
                     return senden({"art": "fertig", "neue_zuege": []})
                 senden({"art": "modell", "name": g.pfad.name})
                 chat = g.stand.get("modus") == "chat" and not daten.get("weiter")
@@ -401,11 +450,37 @@ def merken(zuege):
         return {"fehler": "Das Gespräch braucht mindestens eine Antwort der KI."}
     koepfe = {"nutzer": "Nutzer", "ki": "KI", "werkzeug": "Werkzeug", "ergebnis": "Ergebnis"}
     text = "\n".join(f"### {koepfe[r]}\n{str(t).strip()}" for r, t in zuege) + "\n"
-    stempel = time.strftime("%Y%m%d_%H%M%S")
-    for ordner in (ORDNER / "gespraeche" / "gemerkt", ORDNER / "neu"):
-        ordner.mkdir(parents=True, exist_ok=True)
-        (ordner / f"gemerkt_{stempel}.txt").write_text(text, encoding="utf-8")
-    return {"ok": True, "meldung": "Gemerkt. Die KI lernt es beim nächsten 'Dazulernen'."}
+    ordner = ORDNER / "gespraeche" / "gemerkt"
+    ordner.mkdir(parents=True, exist_ok=True)
+    (ordner / f"gemerkt_{time.strftime('%Y%m%d_%H%M%S')}.txt").write_text(text, encoding="utf-8")
+    return {"ok": True, "meldung": "Gemerkt! Sie lernt es beim nächsten „Jetzt lernen“."}
+
+
+def ordner_dialog():
+    """Windows: echter Ordner-Auswahldialog (über PowerShell, ohne Zusatzprogramme)."""
+    if os.name != "nt":
+        return None
+    skript = ("Add-Type -AssemblyName System.Windows.Forms;"
+              "$f = New-Object System.Windows.Forms.FolderBrowserDialog;"
+              "$f.Description = 'Ordner mit Lernmaterial wählen';"
+              "$w = New-Object System.Windows.Forms.Form; $w.TopMost = $true;"
+              "if ($f.ShowDialog($w) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $f.SelectedPath }")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", skript], capture_output=True,
+                           timeout=600, creationflags=0x08000000)
+        return r.stdout.decode("utf-8", errors="replace").strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def laeuft_schon(port):
+    """Ist die App schon offen (zweiter Doppelklick)?"""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as r:
+            return r.status == 200
+    except OSError:
+        return False
 
 
 def server_starten(port=7860, netzwerk=False):
@@ -413,7 +488,12 @@ def server_starten(port=7860, netzwerk=False):
     APP = App(geraet())
     Handler.erlaubte_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     Handler.alle_hosts = netzwerk
-    server = ThreadingHTTPServer(("0.0.0.0" if netzwerk else "127.0.0.1", port), Handler)
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0" if netzwerk else "127.0.0.1", port), Handler)
+    except OSError:
+        if laeuft_schon(port):
+            return None, f"http://127.0.0.1:{port}"   # schon offen: nur ein weiteres Fenster öffnen
+        raise
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{port}"
@@ -430,6 +510,10 @@ def main():
         print("ACHTUNG: Jedes Gerät in deinem Netzwerk kann die KI jetzt ohne Anmeldung benutzen.\n"
               "Nur im eigenen, vertrauenswürdigen Heimnetz verwenden, nie in fremden WLANs.")
     server, url = server_starten(args.port, args.netzwerk)
+    if server is None:
+        print(f"Deine KI läuft schon: {url}")
+        webbrowser.open(url)
+        return
     print(f"Deine KI läuft: {url}   (Beenden mit Strg+C)")
     if not args.kein_browser:
         webbrowser.open(url)

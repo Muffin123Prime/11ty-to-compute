@@ -14,3 +14,7 @@ gespraeche/werkzeuge.txt
 gespraeche/gemerkt/
 web/symbol.ico
 werkzeuge/__pycache__/
+anpassungen.json
+installer/bau/
+installer/cache/
+installer/*.exe

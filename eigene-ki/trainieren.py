@@ -210,14 +210,25 @@ def main():
             for g in opt.param_groups:
                 g["lr"] = lr
             summe = 0.0
-            for _ in range(akkum):
-                d = extra if (extra and np.random.rand() < args.extra_anteil) else train
-                x, y, m = d.stapel(batch, dev)
-                with rechnen:
-                    _, verlust = rechen_modell(x, y, m)
-                    verlust = verlust / akkum
-                skalierer.scale(verlust).backward()
-                summe += verlust.item()
+            try:
+                for _ in range(akkum):
+                    d = extra if (extra and np.random.rand() < args.extra_anteil) else train
+                    x, y, m = d.stapel(batch, dev)
+                    with rechnen:
+                        _, verlust = rechen_modell(x, y, m)
+                        verlust = verlust / akkum
+                    skalierer.scale(verlust).backward()
+                    summe += verlust.item()
+            except torch.OutOfMemoryError:
+                # Grafikkarte voll: kleinere Portionen, dafür öfter. Ergebnis bleibt gleich.
+                if batch == 1:
+                    raise SystemExit("Das Modell ist zu groß für diese Grafikkarte. Wähle eine kleinere Größe.")
+                opt.zero_grad(set_to_none=True)
+                x = y = m = verlust = None
+                torch.cuda.empty_cache()
+                batch, akkum = batch // 2, akkum * 2
+                print(f"Grafikkarte voll, nehme kleinere Portionen (batch {batch}, akkum {akkum}).", flush=True)
+                continue
             skalierer.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(modell.parameters(), 1.0)
             skalierer.step(opt)

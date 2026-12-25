@@ -22,8 +22,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-import app
-
+ORDNER = Path(__file__).resolve().parent
 TITEL = "Meine KI"
 
 
@@ -64,32 +63,41 @@ def browser_programm():
     return next((str(k) for k in kandidaten if k.exists()), None)
 
 
-def mit_app_modus(url):
+def app_fenster_oeffnen(url):
+    """Öffnet sofort ein App-Fenster (Edge/Chrome ohne Adressleiste) mit Ladebildschirm."""
     programm = browser_programm()
     if not programm:
-        return False
+        return None
     # Eigenes Profil: das Fenster ist von deinem normalen Browser getrennt, und
     # wir merken, wann es geschlossen wird.
     profil = Path(tempfile.gettempdir()) / "meine-ki-fenster"
-    p = subprocess.Popen([programm, f"--app={url}", f"--user-data-dir={profil}", "--no-first-run",
-                          "--window-size=1280,860"])
-    p.wait()
-    return True
+    laden = (ORDNER / "web" / "laden.html").as_uri() + "?ziel=" + url + "/"
+    return subprocess.Popen([programm, f"--app={laden}", f"--user-data-dir={profil}", "--no-first-run",
+                             "--no-default-browser-check", "--window-size=1280,860"])
 
 
 def main():
-    server, url = app.server_starten()
-    time.sleep(0.3)
+    url = "http://127.0.0.1:7860"
+    fenster = None
     try:
-        if not (mit_pywebview(url) or mit_app_modus(url)):
+        import webview  # noqa: F401  (pywebview vorhanden: eigenes Fenster nach dem Start)
+    except ImportError:
+        fenster = app_fenster_oeffnen(url)   # sofort sichtbar, lädt dann die App
+    import app   # lädt PyTorch, das dauert ein paar Sekunden
+    server, url = app.server_starten()
+    try:
+        if fenster is None and not mit_pywebview(url):
             webbrowser.open(url)
             print(f"Im Browser geöffnet: {url}  (Beenden mit Strg+C)")
             while True:
                 time.sleep(3600)
+        elif fenster is not None:
+            fenster.wait()
     except KeyboardInterrupt:
         pass
     finally:
-        server.shutdown()
+        if server:
+            server.shutdown()
 
 
 if __name__ == "__main__":
