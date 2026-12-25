@@ -32,8 +32,15 @@ jobs:
       - name: Installieren (still)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath .\MeineKI-Setup.exe -ArgumentList '/S' -PassThru -Wait
-          "Installer-Ende: $($p.ExitCode)"
+          $p = Start-Process -FilePath .\MeineKI-Setup.exe -ArgumentList '/S' -PassThru
+          for ($i = 0; $i -lt 60; $i++) {
+            if ($p.WaitForExit(30000)) { break }
+            "--- $(($i+1)*30) s, Installer läuft noch. Prozesse:"
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'python|pip|powershell|MeineKI|taskkill|nvidia' } | Select-Object ProcessId, Name, CommandLine | Format-Table -AutoSize -Wrap | Out-String -Width 300
+            $sp = "$env:LOCALAPPDATA\MeineKI\python\Lib\site-packages"
+            if (Test-Path $sp) { "site-packages: " + ((Get-ChildItem $sp -Directory | Select-Object -ExpandProperty Name) -join ', ') }
+          }
+          "Installer-Ende: $($p.ExitCode) (beendet: $($p.HasExited))"
           Get-ChildItem "$env:LOCALAPPDATA\MeineKI" | Format-Table Name
           Get-ChildItem "$env:LOCALAPPDATA\MeineKI\app" | Format-Table Name
           & "$env:LOCALAPPDATA\MeineKI\python\python.exe" -c "import torch, numpy; print('torch', torch.__version__, 'numpy', numpy.__version__)"
