@@ -13,14 +13,19 @@ Schließt du das Fenster, beendet sich die App. Ein laufendes Training läuft
 als eigener Prozess weiter, bis es fertig ist oder du es stoppst.
 """
 
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlparse
 
 ORDNER = Path(__file__).resolve().parent
 TITEL = "Meine KI"
@@ -64,40 +69,133 @@ def browser_programm():
 
 
 def app_fenster_oeffnen(url):
-    """Öffnet sofort ein App-Fenster (Edge/Chrome ohne Adressleiste) mit Ladebildschirm."""
+    """Öffnet ein App-Fenster (Edge/Chrome ohne Adressleiste)."""
     programm = browser_programm()
     if not programm:
         return None
     # Eigenes Profil: das Fenster ist von deinem normalen Browser getrennt, und
     # wir merken, wann es geschlossen wird.
     profil = Path(tempfile.gettempdir()) / "meine-ki-fenster"
-    laden = (ORDNER / "web" / "laden.html").as_uri() + "?ziel=" + url + "/"
-    return subprocess.Popen([programm, f"--app={laden}", f"--user-data-dir={profil}", "--no-first-run",
+    return subprocess.Popen([programm, f"--app={url}/", f"--user-data-dir={profil}", "--no-first-run",
                              "--no-default-browser-check", "--window-size=1280,860"])
 
 
+class StartSeite(BaseHTTPRequestHandler):
+    """Antwortet sofort, solange die App noch lädt: Ladebildschirm und was gerade passiert.
+    Sobald alles geladen ist, übernimmt der richtige App-Server (gleiche Adresse, gleicher Port)."""
+    zustand = {"text": "Wird gestartet …", "fehler": False}
+    protocol_version = "HTTP/1.1"
+
+    def _senden(self, code, roh, typ):
+        self.send_response(code)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(roh)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(roh)
+
+    def do_GET(self):
+        pfad = urlparse(self.path).path
+        if pfad == "/ich_bin_meine_ki":
+            return self._senden(200, b"ja", "text/plain")
+        if pfad == "/start_status":
+            return self._senden(200, json.dumps(self.zustand, ensure_ascii=False).encode("utf-8"),
+                                "application/json; charset=utf-8")
+        if pfad in ("/", "/index.html"):
+            return self._senden(200, (ORDNER / "web" / "laden.html").read_bytes(), "text/html; charset=utf-8")
+        return self._senden(503, b"startet noch", "text/plain")
+
+    def do_POST(self):
+        return self._senden(503, b'{"fehler": "startet noch"}', "application/json")
+
+    def log_message(self, *args):
+        pass
+
+
+def start_status(text, fehler=False):
+    StartSeite.zustand = {"text": text, "fehler": fehler}
+    print(text)
+
+
+def antwortet(port, pfad):
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{pfad}", timeout=2) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def port_waehlen():
+    """Freien Port finden. Läuft die App schon, deren Port nehmen (zweiter Doppelklick).
+    Ein Port, auf dem etwas anderes läuft (z. B. eine alte Version), wird übersprungen."""
+    import socket
+    for port in range(7860, 7870):
+        if antwortet(port, "/ich_bin_meine_ki"):
+            return port, True
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port, False
+            except OSError:
+                continue
+    raise SystemExit("Kein freier Port zwischen 7860 und 7869.")
+
+
 def main():
-    url = "http://127.0.0.1:7860"
-    fenster = None
+    (ORDNER / "arbeit").mkdir(exist_ok=True)
+    if sys.stdout is None:   # pythonw (Doppelklick): Ausgaben und Fehler in eine Datei
+        sys.stdout = sys.stderr = open(ORDNER / "arbeit" / "start.log", "w", encoding="utf-8", buffering=1)
+    port, schon_offen = port_waehlen()
+    url = f"http://127.0.0.1:{port}"
     try:
-        import webview  # noqa: F401  (pywebview vorhanden: eigenes Fenster nach dem Start)
+        import webview  # noqa: F401
+        mit_webview = True
     except ImportError:
-        fenster = app_fenster_oeffnen(url)   # sofort sichtbar, lädt dann die App
-    import app   # lädt PyTorch, das dauert ein paar Sekunden
-    server, url = app.server_starten()
+        mit_webview = False
+    if schon_offen:
+        if not (mit_webview and mit_pywebview(url)) and not app_fenster_oeffnen(url):
+            webbrowser.open(url)
+        return
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), StartSeite)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    fenster = None if mit_webview else app_fenster_oeffnen(url)   # sofort sichtbar: Ladebildschirm
     try:
-        if fenster is None and not mit_pywebview(url):
+        import aktualisieren
+        if aktualisieren.an():
+            start_status("Suche nach Updates …")
+            try:
+                if aktualisieren.installieren(timeout=4, melden=start_status):
+                    time.sleep(1)
+            except Exception as e:
+                print("Update fehlgeschlagen:", e)
+        start_status("Lädt das Gehirn …")
+        import app   # lädt PyTorch, das dauert ein paar Sekunden
+        app.vorbereiten(port)
+        server.RequestHandlerClass = app.Handler   # ab jetzt antwortet die richtige App
+        start_status("Bereit")
+        if mit_webview:
+            mit_pywebview(url)
+        elif fenster is not None:
+            fenster.wait()
+        else:
             webbrowser.open(url)
             print(f"Im Browser geöffnet: {url}  (Beenden mit Strg+C)")
             while True:
                 time.sleep(3600)
-        elif fenster is not None:
-            fenster.wait()
     except KeyboardInterrupt:
         pass
+    except Exception:
+        fehler = traceback.format_exc()
+        start_status(fehler[-2000:], fehler=True)
+        if fenster is not None:
+            fenster.wait()   # Fenster offen lassen, damit du den Fehler lesen kannst
+        else:
+            time.sleep(600)
     finally:
-        if server:
-            server.shutdown()
+        server.shutdown()
 
 
 if __name__ == "__main__":

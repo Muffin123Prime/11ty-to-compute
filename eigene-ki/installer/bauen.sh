@@ -38,7 +38,8 @@ done
 
 echo "Kopiere die App ..."
 QUELLE=..
-cp "$QUELLE"/*.py "$QUELLE"/proben.txt "$QUELLE"/requirements.txt "$BAU/app/"
+python3 manifest_bauen.py
+cp "$QUELLE"/*.py "$QUELLE"/proben.txt "$QUELLE"/requirements.txt "$QUELLE"/manifest.json "$BAU/app/"
 cp -r "$QUELLE"/web "$QUELLE"/werkzeuge "$BAU/app/"
 mkdir -p "$BAU/app/installer" "$BAU/app/gespraeche" "$BAU/app/daten" "$BAU/app/neu" "$BAU/app/gelernt"
 cp einrichten_hilfe.py "$BAU/app/installer/"

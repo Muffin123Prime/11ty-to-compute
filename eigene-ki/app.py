@@ -29,7 +29,7 @@ import wissen
 from werkzeuge import oberflaeche
 from denken import Einstellungen, antworten, weiterschreiben
 from gemeinsam import (ARBEIT, MODELLE, ORDNER, STOPP_DATEI, bestes_modell, dateien_finden, geraet,
-                       geraet_name, json_laden, meta_laden, modell_laden, quellen_laden,
+                       geraet_name, json_laden, json_speichern, meta_laden, modell_laden, quellen_laden,
                        quellen_speichern, tokenizer_laden)
 from modell import GROESSEN, Konfig
 
@@ -130,6 +130,10 @@ class Aufgaben:
                 "beginn": self.beginn, "rc": self.rc, "log": log}
 
 
+def aktualisieren_version():
+    return json_laden(ORDNER / "manifest.json").get("version", "?")
+
+
 def gemerkt_anzahl():
     ordner = ORDNER / "gespraeche" / "gemerkt"
     return len(list(ordner.glob("*.txt"))) if ordner.exists() else 0
@@ -203,6 +207,8 @@ class App:
             "letzte_messung": (wissen_daten.get("messungen") or [None])[-1],
             "lernen": dict(json_laden(ARBEIT / "lernen.json"), aktiv=lernen_aktiv()),
             "windows": os.name == "nt",
+            "version": aktualisieren_version(),
+            "updates_an": json_laden(ARBEIT / "einstellungen.json").get("updates", True),
             "ungelernt": bool(self.abdruck[1]) and self.abdruck[0] != json_laden(ARBEIT / "lernzustand.json").get("fingerabdruck"),
             "dateien_gesamt": self.abdruck[1],
             "hochgeladen": sum(1 for _ in dateien_finden(HOCHGELADEN)) if HOCHGELADEN.exists() else 0,
@@ -240,6 +246,72 @@ def verlauf_lesen(modell_name, max_punkte=800):
         schritt = len(fehler) / max_punkte
         fehler = [fehler[int(i * schritt)] for i in range(max_punkte)] + [fehler[-1]]
     return {"fehler": fehler, "val": val}
+
+
+# ------------------------------------------------------------------ Chats (auf dem PC gespeichert, nicht im Browser)
+CHATS_PFAD = ARBEIT / "chats.json"
+
+
+# ------------------------------------------------------------------ Sicherung: dieselbe KI auf einem anderen PC
+SICHERUNG_IMPORT = ARBEIT / "sicherung_import.zip"
+SICHERUNG_TEILE = ["modelle/basis.pt", "modelle/chat.pt", "arbeit/tokenizer.json", "arbeit/meta.json",
+                   "arbeit/wissen.json", "arbeit/lernzustand.json", "arbeit/verlauf.jsonl", "arbeit/chats.json",
+                   "arbeit/einstellungen.json", "anpassungen.json"]
+SICHERUNG_ORDNER = ["gespraeche/gemerkt", "arbeit/pruefung"]
+
+
+def sicherung_dateien(mit_material):
+    for rel in SICHERUNG_TEILE:
+        if (ORDNER / rel).is_file():
+            yield rel
+    ordner = SICHERUNG_ORDNER + (["daten"] if mit_material else [])
+    for o in ordner:
+        for p in sorted((ORDNER / o).rglob("*")) if (ORDNER / o).exists() else []:
+            if p.is_file() and not p.name.endswith(".teil"):
+                yield p.relative_to(ORDNER).as_posix()
+
+
+def sicherung_schreiben(ausgabe, mit_material):
+    import zipfile
+    with zipfile.ZipFile(ausgabe, "w", zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as z:
+        z.writestr("meine-ki-sicherung.json", json.dumps({"zeit": time.strftime("%Y-%m-%d %H:%M"),
+                                                          "material": mit_material}))
+        for rel in sicherung_dateien(mit_material):
+            art = zipfile.ZIP_STORED if rel.endswith((".pt", ".bin")) else zipfile.ZIP_DEFLATED
+            z.write(ORDNER / rel, rel, compress_type=art)
+
+
+def sicherung_laden(pfad):
+    """Übernimmt eine Sicherung: Gehirn, Wissen, Chats, Einstellungen (und Lernmaterial, falls dabei)."""
+    import shutil
+    import zipfile
+    if APP.aufgaben.laeuft() or lernen_aktiv() or training_fremd_aktiv():
+        raise ValueError("Sie lernt gerade. Halte das Lernen erst an.")
+    with zipfile.ZipFile(pfad) as z:
+        namen = z.namelist()
+        if "meine-ki-sicherung.json" not in namen:
+            raise ValueError("Das ist keine Sicherung von Meine KI.")
+        erlaubt = set(SICHERUNG_TEILE)
+        for name in namen:
+            teile = Path(name).parts
+            if name.endswith("/") or name == "meine-ki-sicherung.json":
+                continue
+            if ".." in teile or Path(name).is_absolute() or not (
+                    name in erlaubt or any(name.startswith(o + "/") for o in SICHERUNG_ORDNER + ["daten"])):
+                continue   # alles andere ignorieren (Sicherheit)
+            ziel = ORDNER / name
+            ziel.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ziel.with_name(ziel.name + ".teil")
+            with z.open(name) as quelle, open(tmp, "wb") as f:
+                shutil.copyfileobj(quelle, f, 1 << 20)
+            os.replace(tmp, ziel)
+    # Die vorbereiteten Lerndaten passen zum alten PC: beim nächsten "Jetzt lernen" neu einlesen
+    for alt in ("train.bin", "val.bin", "chat.bin", "chat_maske.bin"):
+        (ARBEIT / alt).unlink(missing_ok=True)
+    zustand = json_laden(ARBEIT / "lernzustand.json")
+    zustand.pop("fingerabdruck", None)
+    json_speichern(ARBEIT / "lernzustand.json", zustand)
+    APP.abdruck_neu.set()
 
 
 def sicherer_pfad(name):
@@ -289,10 +361,28 @@ class Handler(BaseHTTPRequestHandler):
         if not self._erlaubt():
             return self._antwort(403, {"fehler": "nicht erlaubt"})
         url = urlparse(self.path)
+        if url.path == "/ich_bin_meine_ki":
+            return self._antwort(200, b"ja", "text/plain")
         if url.path == "/bereit.gif":   # für den Ladebildschirm: die App ist gestartet
             return self._antwort(200, base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), "image/gif")
         if url.path == "/api/status":
             return self._antwort(200, APP.status())
+        if url.path == "/api/chats":
+            return self._antwort(200, json_laden(CHATS_PFAD, {"chats": None}))
+        if url.path == "/api/sicherung":
+            mit = parse_qs(url.query).get("material", ["0"])[0] == "1"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="Meine-KI-Sicherung-{time.strftime("%Y-%m-%d")}.zip"')
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            try:
+                sicherung_schreiben(self.wfile, mit)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if url.path == "/api/wissen":
             return self._antwort(200, json_laden(wissen.WISSEN_PFAD, {"messungen": []}))
         if url.path == "/api/verlauf":
@@ -316,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._antwort(404, {"fehler": "nicht gefunden"})
         q = parse_qs(url.query)
         try:
-            ziel = sicherer_pfad(q["name"][0])
+            ziel = SICHERUNG_IMPORT if q.get("ziel") == ["sicherung"] else sicherer_pfad(q["name"][0])
             versatz = int(q.get("versatz", ["0"])[0])
         except (KeyError, ValueError) as e:
             return self._antwort(400, {"fehler": str(e)})
@@ -334,7 +424,8 @@ class Handler(BaseHTTPRequestHandler):
                 rest -= len(stueck)
         if q.get("fertig", ["0"])[0] == "1":
             teil.replace(ziel)
-            APP.abdruck_neu.set()
+            if ziel != SICHERUNG_IMPORT:
+                APP.abdruck_neu.set()
         return self._antwort(200, {"ok": True})
 
     def do_POST(self):
@@ -388,6 +479,35 @@ class Handler(BaseHTTPRequestHandler):
             return self._antwort(200, {"ok": bool(r)})
         if pfad == "/api/stopp":
             return self._antwort(200, {"meldung": APP.aufgaben.stoppen()})
+        if pfad == "/api/chats":
+            chats = daten.get("chats")
+            if not isinstance(chats, list):
+                return self._antwort(400, {"fehler": "ungültig"})
+            json_speichern(CHATS_PFAD, {"chats": chats[:500]})
+            return self._antwort(200, {"ok": True})
+        if pfad == "/api/sicherung_laden":
+            try:
+                sicherung_laden(SICHERUNG_IMPORT)
+            except Exception as e:
+                return self._antwort(400, {"fehler": str(e)})
+            finally:
+                SICHERUNG_IMPORT.unlink(missing_ok=True)
+            return self._antwort(200, {"meldung": "Sicherung übernommen. Die App lädt neu."})
+        if pfad == "/api/updates":
+            import aktualisieren
+            if "an" in daten:
+                aktualisieren.einstellung_setzen(updates=bool(daten["an"]))
+                return self._antwort(200, {"meldung": "Updates " + ("an." if daten["an"] else "aus.")})
+            try:
+                neu = aktualisieren.installieren(timeout=10)
+            except Exception as e:
+                return self._antwort(200, {"meldung": f"Update fehlgeschlagen: {e}"})
+            if not neu:
+                return self._antwort(200, {"meldung": "Alles aktuell."})
+            python_neu = any(n.endswith(".py") for n in neu)
+            return self._antwort(200, {"neu": neu, "neustart": python_neu, "meldung":
+                                       "Update installiert." + (" Schließe die App und öffne sie neu, damit alles wirkt."
+                                                                if python_neu else "")})
         if pfad == "/api/ordner_waehlen":
             return self._antwort(200, {"pfad": ordner_dialog()})
         if pfad == "/api/anpassung":
@@ -483,11 +603,16 @@ def laeuft_schon(port):
         return False
 
 
-def server_starten(port=7860, netzwerk=False):
+def vorbereiten(port=7860, netzwerk=False):
+    """App-Zustand anlegen (ohne Server). desktop.py hängt den Handler an seinen schon laufenden Server."""
     global APP
     APP = App(geraet())
     Handler.erlaubte_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     Handler.alle_hosts = netzwerk
+
+
+def server_starten(port=7860, netzwerk=False):
+    vorbereiten(port, netzwerk)
     try:
         server = ThreadingHTTPServer(("0.0.0.0" if netzwerk else "127.0.0.1", port), Handler)
     except OSError:
@@ -499,13 +624,24 @@ def server_starten(port=7860, netzwerk=False):
     return server, f"http://127.0.0.1:{port}"
 
 
-def main():
+def argumente():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=7860)
     ap.add_argument("--kein-browser", action="store_true", help="Browser nicht automatisch öffnen")
     ap.add_argument("--netzwerk", action="store_true",
                     help="Auch für andere Geräte im Heimnetz erreichbar (ohne Anmeldung, siehe README!)")
     args = ap.parse_args()
+    return args
+
+
+def main():
+    args = argumente()
+    import aktualisieren
+    if aktualisieren.an():
+        try:
+            aktualisieren.installieren(timeout=4)
+        except Exception as e:
+            print("Update fehlgeschlagen:", e)
     if args.netzwerk:
         print("ACHTUNG: Jedes Gerät in deinem Netzwerk kann die KI jetzt ohne Anmeldung benutzen.\n"
               "Nur im eigenen, vertrauenswürdigen Heimnetz verwenden, nie in fremden WLANs.")

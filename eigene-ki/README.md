@@ -102,6 +102,23 @@ Alles lässt sich in den Einstellungen rückgängig machen oder zurücksetzen.
 Die Änderungen stehen in `anpassungen.json`. Neuen Programmcode für die App schreibt sie nicht.
 Das schafft ein selbst trainiertes Modell dieser Größe nicht zuverlässig, und es wäre riskant.
 
+### Updates (automatisch)
+
+Beim Öffnen schaut die App kurz nach, ob es eine neuere Programmversion gibt
+(`manifest.json` im GitHub-Repository), und ersetzt geänderte Programmdateien. Jede Datei wird
+mit ihrer Prüfsumme kontrolliert. Es wird **nur Programmcode geladen**: deine KI, ihr Wissen,
+Lernmaterial und Chats verlassen nie den PC. Ohne Internet startet sie ganz normal.
+Abschalten kannst du das in den Einstellungen unter "Updates".
+
+### Dieselbe KI auf einem anderen PC
+
+Einstellungen, "Auf einen anderen PC mitnehmen", **Sicherung speichern**. Die Datei landet im
+Download-Ordner. Auf dem anderen PC Meine KI installieren und **Sicherung laden**. Dabei kommen mit:
+Gehirn, Wissen, Chats, gemerkte Antworten und Aussehen, auf Wunsch auch das Lernmaterial.
+
+Die Chats liegen auf dem PC in `arbeit/chats.json`, nicht im Browser. So sind sie im App-Fenster
+und im Browser gleich und stecken in der Sicherung.
+
 ---
 
 ## Wichtig zur Sicherheit (keine Anmeldung)

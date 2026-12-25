@@ -99,6 +99,23 @@
     <p class="leise">Fähigkeiten, die sie benutzen kann. Neue Werkzeuge sind Dateien im Ordner <code>werkzeuge/</code>.</p>
     <div id="werkzeug-liste"></div>
 
+    <h3>Auf einen anderen PC mitnehmen</h3>
+    <p class="leise">Speichert ihr Gehirn, ihr Wissen, deine Chats, gemerkte Antworten und das Aussehen in eine Datei.
+      Auf dem anderen PC Meine KI installieren und dort „Sicherung laden“: Dann ist sie dort genau gleich.</p>
+    <label class="zeile"><input type="checkbox" id="mit-material"> Lernmaterial mitnehmen (kann viele GB groß sein)</label>
+    <div class="zeile">
+      <button class="knopf" id="sicherung-speichern">Sicherung speichern</button>
+      <button class="knopf" id="sicherung-laden">Sicherung laden …</button>
+      <input type="file" id="sicherung-datei" accept=".zip" hidden>
+    </div>
+    <p class="leise" id="sicherung-stand"></p>
+
+    <h3>Updates</h3>
+    <p class="leise">Beim Öffnen holt sich die App neue Programmversionen automatisch. Dabei wird nur Programmcode geladen,
+      deine KI und deine Daten verlassen nie den PC.</p>
+    <label class="zeile"><input type="checkbox" id="updates-an"> Automatisch aktualisieren</label>
+    <div class="zeile"><button class="knopf" id="update-jetzt">Jetzt nach Updates suchen</button> <span class="leise" id="version"></span></div>
+
     <details class="profi">
       <summary>Für Profis: Lernkurve und Protokoll</summary>
       <p class="leise" id="geraet"></p>

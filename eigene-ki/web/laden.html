@@ -10,20 +10,32 @@
   .logo { width: 56px; height: 56px; border-radius: 50%; background: #257de0; position: relative; margin: 0 auto 1rem; animation: atmen 1.6s ease-in-out infinite; }
   .logo::before, .logo::after { content: ""; position: absolute; top: 21px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
   .logo::before { left: 15px; } .logo::after { right: 15px; }
+  .mitte { text-align: center; max-width: 90vw; }
+  pre { text-align: left; background: #1e1e1e; color: #eee; padding: 1rem; border-radius: 10px; max-width: 900px; max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: 12px; }
   @keyframes atmen { 50% { transform: scale(.92); opacity: .75; } }
 </style>
 </head>
 <body>
-<div><div class="logo"></div><div id="text">Wird gestartet …</div></div>
+<div class="mitte"><div class="logo"></div><div id="text">Wird gestartet …</div>
+  <pre id="fehler" hidden></pre></div>
 <script>
-  // Wartet, bis die App bereit ist (ein Bild vom App-Server lädt), und wechselt dann zu ihr.
-  const ziel = new URLSearchParams(location.search).get("ziel") || "http://127.0.0.1:7860/";
+  // Diese Seite kommt vom App-Server, solange er noch lädt. Sobald er fertig ist, lädt sie die App.
+  const text = document.getElementById("text"), fehlerBox = document.getElementById("fehler");
   let versuche = 0;
-  function pruefen() {
-    const bild = new Image();
-    bild.onload = () => location.replace(ziel);
-    bild.onerror = () => { if (++versuche === 60) document.getElementById("text").textContent = "Dauert länger als sonst …"; setTimeout(pruefen, 500); };
-    bild.src = ziel + "bereit.gif?" + Date.now();
+  async function pruefen() {
+    try {
+      const bereit = await fetch("/bereit.gif", { cache: "no-store" });
+      if (bereit.ok) return location.replace("/");
+      const st = await (await fetch("/start_status", { cache: "no-store" })).json();
+      if (st.fehler) {
+        document.querySelector(".logo").style.animation = "none";
+        text.textContent = "Beim Starten ist ein Fehler passiert. Mach ein Foto davon und schick es Claude:";
+        fehlerBox.textContent = st.text; fehlerBox.hidden = false;
+        return;
+      }
+      text.textContent = st.text + (++versuche > 240 ? " (dauert länger als sonst)" : "");
+    } catch { text.textContent = "Wird gestartet …"; }
+    setTimeout(pruefen, 500);
   }
   pruefen();
 </script>

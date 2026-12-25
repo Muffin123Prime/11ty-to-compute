@@ -200,11 +200,25 @@ document.addEventListener("drop", async e => {
 });
 
 // ------------------------------------------------------------------ Chat
-const SPEICHER = "meine_ki_gespraeche";
-let gespraeche = JSON.parse(localStorage.getItem(SPEICHER) || "[]");
+// Chats liegen auf dem PC (arbeit/chats.json), damit sie im App-Fenster, im Browser und in Sicherungen gleich sind.
+const SPEICHER = "meine_ki_gespraeche";   // alter Speicherort im Browser (wird einmal übernommen)
+let gespraeche = [];
 let aktuell = null, laeuftChat = null;
 
-function speichern() { localStorage.setItem(SPEICHER, JSON.stringify(gespraeche.slice(0, 200))); }
+function speichern() {
+  clearTimeout(speichern.t);
+  speichern.t = setTimeout(() => api("/api/chats", { chats: gespraeche.slice(0, 500) }).catch(() => {}), 400);
+}
+async function chatsLaden() {
+  try {
+    const r = await api("/api/chats");
+    if (Array.isArray(r.chats)) gespraeche = r.chats;
+    else {   // erstes Mal: Chats aus dem Browser übernehmen
+      gespraeche = JSON.parse(localStorage.getItem(SPEICHER) || "[]");
+      if (gespraeche.length) speichern();
+    }
+  } catch { gespraeche = JSON.parse(localStorage.getItem(SPEICHER) || "[]"); }
+}
 function neuesGespraech() {
   if (aktuell && !aktuell.zuege.length) { chatZeigen(); $("#text").focus(); return; }
   aktuell = { id: Date.now(), titel: "Neuer Chat", zuege: [], zeit: Date.now() };
@@ -491,6 +505,8 @@ function einstellungenZeigen() {
   $("#werkzeug-liste").replaceChildren(...S.werkzeuge.map(w => el("div", { class: "wz" }, el("code", { text: w.name }), " – " + w.beschreibung,
     w.bestaetigen ? el("span", { class: "leise", text: " (fragt vorher)" }) : null)));
   $("#geraet").textContent = "Rechnet mit: " + S.geraet_name;
+  $("#updates-an").checked = S.updates_an;
+  $("#version").textContent = "Version " + S.version;
   const p = $("#protokoll"), unten = p.scrollTop + p.clientHeight >= p.scrollHeight - 5;
   p.textContent = S.aufgabe.log || "(noch nichts)"; if (unten) p.scrollTop = p.scrollHeight;
   if ($(".profi").open && Date.now() - kurveZeit > 10000) {
@@ -513,13 +529,46 @@ $("#quelle-form").addEventListener("submit", async e => {
   try { await api("/api/quellen", { aktion: "hinzu", pfad: $("#quelle-pfad").value.trim() }); $("#quelle-pfad").value = ""; meldung("Ordner angemeldet. Jetzt kannst du „Jetzt lernen“ klicken."); aktualisieren(); }
   catch (err) { meldung(err.message); }
 });
+$("#updates-an").addEventListener("change", async e => { meldung((await api("/api/updates", { an: e.target.checked })).meldung); });
+$("#update-jetzt").addEventListener("click", async () => {
+  meldung("Suche nach Updates …", 10000);
+  try {
+    const r = await api("/api/updates", {});
+    meldung(r.meldung, 8000);
+    if (r.neu && !r.neustart) setTimeout(() => location.reload(), 1500);
+  } catch (e) { meldung(e.message); }
+});
+$("#sicherung-speichern").addEventListener("click", () => {
+  location.href = "/api/sicherung?material=" + ($("#mit-material").checked ? 1 : 0);
+  $("#sicherung-stand").textContent = "Die Sicherung wird in deinen Download-Ordner gespeichert. Bei viel Material dauert das etwas.";
+});
+$("#sicherung-laden").addEventListener("click", () => $("#sicherung-datei").click());
+$("#sicherung-datei").addEventListener("change", async e => {
+  const d = e.target.files[0]; e.target.value = "";
+  if (!d) return;
+  if (!confirm("Sicherung übernehmen? Das jetzige Gehirn, Wissen und die Chats auf diesem PC werden dabei ersetzt.")) return;
+  const stand = $("#sicherung-stand");
+  try {
+    for (let v = 0; v < d.size; v += STUECK) {
+      const teil = d.slice(v, v + STUECK), letzt = v + STUECK >= d.size;
+      const r = await fetch(`/api/hochladen?ziel=sicherung&name=sicherung.zip&versatz=${v}&fertig=${letzt ? 1 : 0}`, { method: "PUT", body: teil });
+      if (!r.ok) throw new Error("Hochladen fehlgeschlagen");
+      stand.textContent = `Wird übernommen … ${zahl(100 * Math.min(1, (v + STUECK) / d.size))} %`;
+    }
+    const r = await api("/api/sicherung_laden", {});
+    stand.textContent = r.meldung;
+    setTimeout(() => location.reload(), 1500);
+  } catch (err) { stand.textContent = err.message; }
+});
 $("#ordner-waehlen").addEventListener("click", async () => {
   meldung("Ordner-Auswahl öffnet sich …");
   try { const r = await api("/api/ordner_waehlen", {}); if (r.pfad) $("#quelle-pfad").value = r.pfad; } catch (e) { meldung(e.message); }
 });
 
 // ------------------------------------------------------------------ Start
-aktuell = gespraeche[0] || null;
-if (!aktuell) neuesGespraech(); else chatZeigen();
-aktualisieren().then(chatZeigen);
+chatsLaden().then(() => {
+  aktuell = gespraeche[0] || null;
+  if (!aktuell) neuesGespraech(); else chatZeigen();
+  aktualisieren().then(chatZeigen);
+});
 window.addEventListener("resize", () => { wissenSchluessel = null; kurveZeit = 0; });

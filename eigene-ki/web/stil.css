@@ -191,3 +191,4 @@ input, select { font: inherit; color: var(--text); background: var(--flaeche); b
   .menue-knopf { display: block; }
   .kacheln { grid-template-columns: 1fr 1fr; }
 }
+input[type="checkbox"] { width: auto; padding: 0; accent-color: var(--akzent); }
