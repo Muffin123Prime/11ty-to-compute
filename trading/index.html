@@ -197,6 +197,8 @@
   COINS.forEach(function (c) { NAMES[c[0]] = c[1]; });
   // Öffentliche Kursdaten, kein Konto nötig. Zweiter Eintrag ist die Ausweichadresse.
   var HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
+  // Adresse des Rund-um-die-Uhr-Bots (trading/server). Leer = der Bot läuft in diesem Browser.
+  var SERVER = '';
   var KEY = 'kryptobot.v1';
   var REASON = { stop: 'Stop-Loss', trail: 'Rückfall vom Hoch', trend: 'Trend gedreht', markt: 'Gesamtmarkt schwach' };
 
@@ -278,7 +280,12 @@
   function tick() {
     if (busy) return;
     busy = true;
-    loadAll().then(function (full) {
+    var remote = !SERVER ? Promise.resolve(null) : fetch(SERVER + '/state').then(function (r) {
+      if (!r.ok) throw new Error('Bot-Server antwortet nicht');
+      return r.json();
+    });
+    Promise.all([loadAll(), remote]).then(function (both) {
+      var full = both[0];
       var closed = {}, newest = 0, sym;
       for (sym in full) {
         var k = full[sym];
@@ -286,6 +293,9 @@
         closed[sym] = k.slice(0, -1);
         newest = Math.max(newest, closed[sym][closed[sym].length - 1].t);
       }
+      if (both[1]) {
+        state = both[1].state;                 // der Server handelt, hier wird nur angezeigt
+      } else {
       if (!state) {
         state = Bot.newState(+$('budget').value || 20, Date.now());
         state.lastT = newest;                  // ab jetzt handeln, nichts rückwirkend
@@ -294,6 +304,7 @@
       else Bot.run(state, closed);
       for (sym in state.pos) if (live[sym] != null) state.pos[sym].last = live[sym];
       save();
+      }
       var mk = Bot.market(full);
       lastMarket = mk.coins;
       riskOn = mk.riskOn;
@@ -488,6 +499,11 @@
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 
+  if (SERVER) {
+    $('toggle').hidden = true;
+    $('reset').closest('section').hidden = true;
+    state = null;
+  }
   if (state) render();
   tick();
   setInterval(tick, 60000);

@@ -1,0 +1,14 @@
+name = "krypto-bot"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["2 * * * *"]   # jede Stunde, kurz nach Kerzenschluss
+
+[vars]
+BUDGET = "20"
+
+# Die id wird beim ersten Einrichten eingetragen (wrangler kv namespace create STORE).
+[[kv_namespaces]]
+binding = "STORE"
+id = "NOCH_EINTRAGEN"
