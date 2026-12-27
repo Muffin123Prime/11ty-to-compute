@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "node copy-app.js && electron-builder --win nsis --x64"
+    "dist": "node copy-app.js && electron-builder --win zip --x64"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -16,14 +16,17 @@
   },
   "build": {
     "appId": "app.kryptobot.desktop",
-    "files": ["main.js", "app/**"],
-    "directories": { "output": "dist" },
-    "win": { "icon": "app/icon-512.png", "signAndEditExecutable": false },
-    "nsis": {
-      "oneClick": true,
-      "artifactName": "Krypto-Bot-Setup.exe",
-      "shortcutName": "Krypto-Bot",
-      "createDesktopShortcut": true
+    "files": [
+      "main.js",
+      "app/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "app/icon-512.png",
+      "signAndEditExecutable": false,
+      "artifactName": "Krypto-Bot-Windows.zip"
     }
   }
 }
