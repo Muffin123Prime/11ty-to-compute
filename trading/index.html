@@ -66,7 +66,6 @@
     border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
     padding: .45rem .85rem; cursor: pointer; font-weight: 600; font-size: .9rem;
   }
-  a.btn { text-decoration: none; display: inline-block; }
   .btn:hover { border-color: var(--dim); }
   .btn.primary { background: var(--series); border-color: var(--series); color: #fff; }
   .card { background: var(--surface); border-radius: 14px; padding: 1rem 1.1rem; min-width: 0; }
@@ -119,7 +118,6 @@
     <span class="status" id="status">Lade Kurse …</span>
     <button class="btn" id="toggle" type="button">Bot pausieren</button>
     <button class="btn" id="install" type="button" hidden>App installieren</button>
-    <a class="btn" id="download" href="https://github.com/Muffin123Prime/11ty-to-compute/releases/download/krypto-bot-latest/Krypto-Bot-Windows.zip">Für Windows laden</a>
   </header>
 
   <div class="card error" id="error" hidden></div>
@@ -471,9 +469,6 @@
     $('budget').value = b;
     tick();
   });
-
-  // In der Desktop-App selbst braucht es den Download-Knopf nicht.
-  if (/Electron/.test(navigator.userAgent)) $('download').hidden = true;
 
   var installEvent = null;
   window.addEventListener('beforeinstallprompt', function (ev) {
