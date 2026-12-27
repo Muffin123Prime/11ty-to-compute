@@ -66,6 +66,7 @@
     border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
     padding: .45rem .85rem; cursor: pointer; font-weight: 600; font-size: .9rem;
   }
+  a.btn { text-decoration: none; display: inline-block; }
   .btn:hover { border-color: var(--dim); }
   .btn.primary { background: var(--series); border-color: var(--series); color: #fff; }
   .card { background: var(--surface); border-radius: 14px; padding: 1rem 1.1rem; min-width: 0; }
@@ -118,6 +119,7 @@
     <span class="status" id="status">Lade Kurse …</span>
     <button class="btn" id="toggle" type="button">Bot pausieren</button>
     <button class="btn" id="install" type="button" hidden>App installieren</button>
+    <a class="btn" id="download" href="https://github.com/Muffin123Prime/11ty-to-compute/releases/download/krypto-bot-latest/Krypto-Bot-Windows.zip">Für Windows laden</a>
   </header>
 
   <div class="card error" id="error" hidden></div>
@@ -164,9 +166,10 @@
       <h2>So handelt der Bot</h2>
       <ul class="plain hint">
         <li>Er prüft jede Stunde 7 Coins gegen Euro.</li>
-        <li>Er kauft nur Coins im Aufwärtstrend (12-Stunden-Schnitt über 48-Stunden-Schnitt), höchstens 3 gleichzeitig.</li>
-        <li>Er verkauft, wenn der Trend dreht, bei 5 % Verlust oder bei 8 % Rückfall vom Hoch.</li>
-        <li>Pro Kauf und Verkauf werden 0,1 % Gebühr abgezogen, keine Order unter 5 €.</li>
+        <li>Er kauft nur, wenn der Gesamtmarkt stark ist (Bitcoin über seinem 500-Stunden-Schnitt). Sonst bleibt er in Euro.</li>
+        <li>Dann kauft er Coins im Aufwärtstrend (48-Stunden-Schnitt klar über 200-Stunden-Schnitt), höchstens 2 gleichzeitig.</li>
+        <li>Er verkauft, wenn der Trend dreht, der Gesamtmarkt kippt, bei 8 % Verlust oder bei 12 % Rückfall vom Hoch.</li>
+        <li>Pro Kauf und Verkauf rechnet er 0,2 % Kosten ein, keine Order unter 5 €.</li>
         <li>War die App zu, holt er die verpassten Stunden beim Öffnen nach.</li>
       </ul>
     </section>
@@ -197,13 +200,14 @@
   // Öffentliche Kursdaten, kein Konto nötig. Zweiter Eintrag ist die Ausweichadresse.
   var HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
   var KEY = 'kryptobot.v1';
-  var REASON = { stop: 'Stop-Loss', trail: 'Rückfall vom Hoch', trend: 'Trend gedreht' };
+  var REASON = { stop: 'Stop-Loss', trail: 'Rückfall vom Hoch', trend: 'Trend gedreht', markt: 'Gesamtmarkt schwach' };
 
   var $ = function (id) { return document.getElementById(id); };
   var state = load();
   var paused = localStorage.getItem(KEY + '.paused') === '1';
   var live = {};      // sym -> aktueller Preis
   var lastMarket = {};
+  var riskOn = true;
 
   // ---------- Formatierung ----------
   var eurFmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -232,10 +236,11 @@
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
 
   // ---------- Kurse ----------
-  function klines(sym) {
+  function page(sym, endTime) {
     var i = 0;
     function attempt() {
-      return fetch(HOSTS[i] + '/api/v3/klines?symbol=' + sym + 'EUR&interval=1h&limit=1000')
+      return fetch(HOSTS[i] + '/api/v3/klines?symbol=' + sym + 'EUR&interval=1h&limit=1000' +
+        (endTime ? '&endTime=' + endTime : ''))
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
@@ -249,6 +254,14 @@
         });
     }
     return attempt();
+  }
+
+  // Rund 83 Tage Stundenkerzen: Die langen Durchschnitte brauchen Vorlauf.
+  function klines(sym) {
+    return page(sym).then(function (recent) {
+      if (!recent.length) return recent;
+      return page(sym, recent[0].t - 1).then(function (older) { return older.concat(recent); });
+    });
   }
 
   function loadAll() {
@@ -283,7 +296,9 @@
       else Bot.run(state, closed);
       for (sym in state.pos) if (live[sym] != null) state.pos[sym].last = live[sym];
       save();
-      lastMarket = Bot.market(full);
+      var mk = Bot.market(full);
+      lastMarket = mk.coins;
+      riskOn = mk.riskOn;
       $('error').hidden = true;
       $('status').textContent = (paused ? 'Pausiert' : 'Läuft') + ' · Stand ' +
         new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -314,8 +329,8 @@
     $('t-inv').textContent = eur(total - state.cash) + ' in Coins';
     $('t-trades').textContent = String(sells.length);
     $('t-fees').textContent = sells.length
-      ? wins + ' mit Gewinn, ' + (sells.length - wins) + ' mit Verlust · ' + eur(state.fees) + ' Gebühren'
-      : eur(state.fees) + ' Gebühren bisher';
+      ? wins + ' mit Gewinn, ' + (sells.length - wins) + ' mit Verlust · ' + eur(state.fees) + ' Kosten'
+      : eur(state.fees) + ' Kosten bisher';
     $('toggle').textContent = paused ? 'Bot fortsetzen' : 'Bot pausieren';
     $('budget').value = state.budget;
 
@@ -332,7 +347,9 @@
     // Positionen
     var syms = Object.keys(state.pos);
     $('positions').innerHTML = !syms.length
-      ? '<p class="empty">Gerade keine. Der Bot wartet auf einen Aufwärtstrend.</p>'
+      ? '<p class="empty">' + (riskOn
+        ? 'Gerade keine. Der Bot wartet, bis ein Coin klar steigt.'
+        : 'Gerade keine. Der Gesamtmarkt ist schwach, deshalb bleibt der Bot in Euro.') + '</p>'
       : '<table><tr><th>Coin</th><th>Einstieg</th><th>Wert</th><th>Ergebnis</th></tr>' +
         syms.map(function (s) {
           var p = state.pos[s], val = p.qty * p.last, d = val - p.cost;
@@ -341,7 +358,8 @@
         }).join('') + '</table>';
 
     // Markt
-    $('market').innerHTML = '<table><tr><th>Coin</th><th>Preis</th><th>24 h</th><th>Trend</th></tr>' +
+    $('market').innerHTML = '<p class="hint" style="margin-bottom:.5rem">Gesamtmarkt: ' +
+      (riskOn ? 'stark genug – der Bot darf kaufen.' : 'schwach – der Bot kauft nicht und hält Euro.') + '</p><table><tr><th>Coin</th><th>Preis</th><th>24 h</th><th>Trend</th></tr>' +
       COINS.filter(function (c) { return lastMarket[c[0]]; }).map(function (c) {
         var m = lastMarket[c[0]], note = state.pos[c[0]] ? 'im Depot' : '';
         return '<tr><td>' + c[1] + ' <small>' + c[0] + '</small></td><td>' + price(m.price) +
@@ -352,7 +370,7 @@
     // Trades
     var tr = state.trades.slice(-25).reverse();
     $('trades').innerHTML = !tr.length
-      ? '<p class="empty">Noch keine Trades. Der Bot kauft erst, wenn ein Coin klar steigt – das kann Stunden oder Tage dauern.</p>'
+      ? '<p class="empty">Noch keine Trades. Der Bot kauft erst, wenn der Gesamtmarkt und ein Coin klar steigen – das kann Tage oder Wochen dauern.</p>'
       : '<table><tr><th>Zeit</th><th>Aktion</th><th>Preis</th><th>Betrag</th><th>Grund</th><th>Ergebnis</th></tr>' +
         tr.map(function (t) {
           var buy = t.side === 'buy';
@@ -378,7 +396,7 @@
       '<tr><td>Der Bot</td><td>' + eur(r.end) + '</td><td><span class="' + dir(d) + '">' + pct(d / state.budget) + '</span></td></tr>' +
       '<tr><td>Alle Coins kaufen und liegen lassen</td><td>' + eur(r.hold) + '</td><td><span class="' + dir(h) + '">' + pct(h / state.budget) + '</span></td></tr></table></div>' +
       '<p style="margin-top:.6rem">' + r.trades + ' Trades, davon ' + r.wins + ' Verkäufe mit Gewinn und ' + r.losses +
-      ' mit Verlust, ' + eur(r.fees) + ' Gebühren. Die Vergangenheit sagt nichts Sicheres über die Zukunft.</p>';
+      ' mit Verlust, ' + eur(r.fees) + ' Kosten. Die Vergangenheit sagt nichts Sicheres über die Zukunft.</p>';
   }
 
   // ---------- Diagramm ----------
@@ -453,6 +471,9 @@
     $('budget').value = b;
     tick();
   });
+
+  // In der Desktop-App selbst braucht es den Download-Knopf nicht.
+  if (/Electron/.test(navigator.userAgent)) $('download').hidden = true;
 
   var installEvent = null;
   window.addEventListener('beforeinstallprompt', function (ev) {

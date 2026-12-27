@@ -1,5 +1,5 @@
 // Hält die App-Dateien für den Offline-Start bereit. Kurse werden nie zwischengespeichert.
-const CACHE = 'kryptobot-v1';
+const CACHE = 'kryptobot-v2';
 const FILES = ['./', 'index.html', 'bot.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

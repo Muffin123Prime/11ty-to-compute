@@ -1,0 +1,29 @@
+{
+  "name": "krypto-bot",
+  "productName": "Krypto-Bot",
+  "version": "1.0.0",
+  "description": "Krypto-Bot als Desktop-App",
+  "author": "Krypto-Bot",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node copy-app.js && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.kryptobot.desktop",
+    "files": ["main.js", "app/**"],
+    "directories": { "output": "dist" },
+    "win": { "icon": "app/icon-512.png", "signAndEditExecutable": false },
+    "nsis": {
+      "oneClick": true,
+      "artifactName": "Krypto-Bot-Setup.exe",
+      "shortcutName": "Krypto-Bot",
+      "createDesktopShortcut": true
+    }
+  }
+}
