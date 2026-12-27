@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Krypto-Bot">
+<title>Krypto-Bot</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --text: #191919;
+    --dim: #666666;
+    --line: rgba(0, 0, 0, .1);
+    --series: #257de0;
+    --good: #008a17;
+    --bad: #d93a3b;
+    --warn-bg: #fff4d6;
+    --warn-text: #5c4300;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #101418;
+      --surface: #191d22;
+      --text: #efefef;
+      --dim: #9c9c9c;
+      --line: rgba(255, 255, 255, .12);
+      --series: #338ced;
+      --good: #0aac23;
+      --bad: #eb6263;
+      --warn-bg: #3a2f10;
+      --warn-text: #f3dc9a;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+  main {
+    max-width: 62rem; margin: 0 auto;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem 3rem;
+    display: grid; gap: 1rem;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+  h1 { font-size: 1.35rem; letter-spacing: -.01em; margin-right: auto; }
+  h2 { font-size: 1rem; margin-bottom: .7rem; }
+  .badge {
+    background: var(--warn-bg); color: var(--warn-text);
+    border-radius: 99px; padding: .2rem .7rem; font-size: .8rem; font-weight: 600;
+  }
+  .status { color: var(--dim); font-size: .85rem; }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
+    padding: .45rem .85rem; cursor: pointer; font-weight: 600; font-size: .9rem;
+  }
+  a.btn { text-decoration: none; display: inline-block; }
+  .btn:hover { border-color: var(--dim); }
+  .btn.primary { background: var(--series); border-color: var(--series); color: #fff; }
+  .card { background: var(--surface); border-radius: 14px; padding: 1rem 1.1rem; min-width: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 1rem; }
+  .tile .label { color: var(--dim); font-size: .82rem; }
+  .tile .value { font-size: 1.6rem; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .tile .sub { color: var(--dim); font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .up::before, .down::before { font-size: .75em; margin-right: .25em; }
+  .up::before { content: "▲"; color: var(--good); }
+  .down::before { content: "▼"; color: var(--bad); }
+  .cols { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 230px; touch-action: pan-y; }
+  .chart text { fill: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .tip {
+    position: absolute; top: 0; pointer-events: none; white-space: nowrap;
+    background: var(--text); color: var(--surface);
+    border-radius: 6px; padding: .25rem .55rem; font-size: .8rem;
+    font-variant-numeric: tabular-nums; transform: translateX(-50%);
+  }
+  .hint { color: var(--dim); font-size: .85rem; }
+
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: .45rem .4rem; white-space: nowrap; }
+  .wrap td:first-child, .wrap th:first-child { white-space: normal; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  th { color: var(--dim); font-weight: 500; font-size: .8rem; border-bottom: 1px solid var(--line); }
+  tr + tr td { border-top: 1px solid var(--line); }
+  td small { color: var(--dim); }
+  .empty { color: var(--dim); padding: .6rem 0; }
+  details summary { cursor: pointer; color: var(--dim); font-size: .85rem; margin-top: .6rem; }
+  .form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .form input {
+    width: 6.5rem; padding: .45rem .6rem; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg);
+  }
+  ul.plain { padding-left: 1.1rem; display: grid; gap: .3rem; }
+  .error { background: var(--warn-bg); color: var(--warn-text); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Krypto-Bot</h1>
+    <span class="badge" title="Der Bot handelt mit gespieltem Geld zu echten Kursen.">Probebetrieb · kein echtes Geld</span>
+    <span class="status" id="status">Lade Kurse …</span>
+    <button class="btn" id="toggle" type="button">Bot pausieren</button>
+    <button class="btn" id="install" type="button" hidden>App installieren</button>
+    <a class="btn" id="download" href="https://github.com/Muffin123Prime/11ty-to-compute/releases/download/krypto-bot-latest/Krypto-Bot-Windows.zip">Für Windows laden</a>
+  </header>
+
+  <div class="card error" id="error" hidden></div>
+
+  <section class="tiles" aria-label="Überblick">
+    <div class="card tile"><div class="label">Gesamtwert</div><div class="value" id="t-total">–</div><div class="sub" id="t-start"></div></div>
+    <div class="card tile"><div class="label">Gewinn / Verlust</div><div class="value" id="t-pnl">–</div><div class="sub" id="t-pct"></div></div>
+    <div class="card tile"><div class="label">Bargeld</div><div class="value" id="t-cash">–</div><div class="sub" id="t-inv"></div></div>
+    <div class="card tile"><div class="label">Abgeschlossene Trades</div><div class="value" id="t-trades">–</div><div class="sub" id="t-fees"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Gesamtwert im Verlauf</h2>
+    <div class="chart" id="chart"></div>
+    <p class="hint" id="chart-hint"></p>
+    <details>
+      <summary>Als Tabelle</summary>
+      <div class="scroll"><table id="chart-table"></table></div>
+    </details>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Offene Positionen</h2>
+      <div class="scroll" id="positions"></div>
+    </section>
+    <section class="card">
+      <h2>Markt</h2>
+      <div class="scroll" id="market"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Letzte Trades</h2>
+    <div class="scroll" id="trades"></div>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Rückblick: dieselben Regeln in den letzten Wochen</h2>
+      <div id="backtest" class="hint">Wird berechnet …</div>
+    </section>
+    <section class="card">
+      <h2>So handelt der Bot</h2>
+      <ul class="plain hint">
+        <li>Er prüft jede Stunde 7 Coins gegen Euro.</li>
+        <li>Er kauft nur, wenn der Gesamtmarkt stark ist (Bitcoin über seinem 500-Stunden-Schnitt). Sonst bleibt er in Euro.</li>
+        <li>Dann kauft er Coins im Aufwärtstrend (48-Stunden-Schnitt klar über 200-Stunden-Schnitt), höchstens 2 gleichzeitig.</li>
+        <li>Er verkauft, wenn der Trend dreht, der Gesamtmarkt kippt, bei 8 % Verlust oder bei 12 % Rückfall vom Hoch.</li>
+        <li>Pro Kauf und Verkauf rechnet er 0,2 % Kosten ein, keine Order unter 5 €.</li>
+        <li>War die App zu, holt er die verpassten Stunden beim Öffnen nach.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Budget</h2>
+    <form class="form" id="reset">
+      <label for="budget">Startbudget in €</label>
+      <input id="budget" type="number" min="10" max="100000" step="1" value="20" inputmode="numeric">
+      <button class="btn" type="submit">Neu starten</button>
+      <span class="hint">Löscht den bisherigen Verlauf.</span>
+    </form>
+  </section>
+</main>
+
+<script src="bot.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var COINS = [
+    ['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['SOL', 'Solana'], ['XRP', 'XRP'],
+    ['ADA', 'Cardano'], ['LINK', 'Chainlink'], ['DOGE', 'Dogecoin']
+  ];
+  var NAMES = {};
+  COINS.forEach(function (c) { NAMES[c[0]] = c[1]; });
+  // Öffentliche Kursdaten, kein Konto nötig. Zweiter Eintrag ist die Ausweichadresse.
+  var HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
+  var KEY = 'kryptobot.v1';
+  var REASON = { stop: 'Stop-Loss', trail: 'Rückfall vom Hoch', trend: 'Trend gedreht', markt: 'Gesamtmarkt schwach' };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = load();
+  var paused = localStorage.getItem(KEY + '.paused') === '1';
+  var live = {};      // sym -> aktueller Preis
+  var lastMarket = {};
+  var riskOn = true;
+
+  // ---------- Formatierung ----------
+  var eurFmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  function eur(v) { return eurFmt.format(v); }
+  function signed(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + eur(Math.abs(v)); }
+  function pct(v) {
+    return (v > 0 ? '+' : v < 0 ? '−' : '') +
+      Math.abs(v * 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' %';
+  }
+  function price(v) {
+    var d = v >= 100 ? 2 : v >= 1 ? 3 : 5;
+    return v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' €';
+  }
+  function when(t) {
+    return new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  function dir(v) { return v > 0.000001 ? 'up' : v < -0.000001 ? 'down' : ''; }
+
+  // ---------- Speicher ----------
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      return s && s.v === 1 ? s : null;
+    } catch (e) { return null; }
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+  // ---------- Kurse ----------
+  function page(sym, endTime) {
+    var i = 0;
+    function attempt() {
+      return fetch(HOSTS[i] + '/api/v3/klines?symbol=' + sym + 'EUR&interval=1h&limit=1000' +
+        (endTime ? '&endTime=' + endTime : ''))
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (rows) {
+          return rows.map(function (r) { return { t: +r[0], c: +r[4] }; });
+        })
+        .catch(function (e) {
+          if (++i < HOSTS.length) return attempt();
+          throw e;
+        });
+    }
+    return attempt();
+  }
+
+  // Rund 83 Tage Stundenkerzen: Die langen Durchschnitte brauchen Vorlauf.
+  function klines(sym) {
+    return page(sym).then(function (recent) {
+      if (!recent.length) return recent;
+      return page(sym, recent[0].t - 1).then(function (older) { return older.concat(recent); });
+    });
+  }
+
+  function loadAll() {
+    return Promise.all(COINS.map(function (c) {
+      return klines(c[0]).then(function (k) { return [c[0], k]; }, function () { return null; });
+    })).then(function (res) {
+      var out = {}, n = 0;
+      res.forEach(function (r) { if (r && r[1].length > 1) { out[r[0]] = r[1]; n++; } });
+      if (!n) throw new Error('Keine Kurse erreichbar');
+      return out;
+    });
+  }
+
+  // ---------- Ablauf ----------
+  var busy = false;
+  function tick() {
+    if (busy) return;
+    busy = true;
+    loadAll().then(function (full) {
+      var closed = {}, newest = 0, sym;
+      for (sym in full) {
+        var k = full[sym];
+        live[sym] = k[k.length - 1].c;         // laufende Kerze = aktueller Preis
+        closed[sym] = k.slice(0, -1);
+        newest = Math.max(newest, closed[sym][closed[sym].length - 1].t);
+      }
+      if (!state) {
+        state = Bot.newState(+$('budget').value || 20, Date.now());
+        state.lastT = newest;                  // ab jetzt handeln, nichts rückwirkend
+      }
+      if (paused) state.lastT = Math.max(state.lastT, newest);
+      else Bot.run(state, closed);
+      for (sym in state.pos) if (live[sym] != null) state.pos[sym].last = live[sym];
+      save();
+      var mk = Bot.market(full);
+      lastMarket = mk.coins;
+      riskOn = mk.riskOn;
+      $('error').hidden = true;
+      $('status').textContent = (paused ? 'Pausiert' : 'Läuft') + ' · Stand ' +
+        new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      render();
+      renderBacktest(closed);
+    }).catch(function (e) {
+      $('error').hidden = false;
+      $('error').textContent = 'Kurse konnten nicht geladen werden (' + e.message +
+        '). Der Bot versucht es in einer Minute wieder und holt Verpasstes nach.';
+      $('status').textContent = 'Keine Verbindung';
+      if (state) render();
+    }).then(function () { busy = false; });
+  }
+
+  // ---------- Anzeige ----------
+  function render() {
+    var total = Bot.equityOf(state, live);
+    var pnl = total - state.budget;
+    var sells = state.trades.filter(function (t) { return t.side === 'sell'; });
+    var wins = sells.filter(function (t) { return t.pnl > 0; }).length;
+
+    $('t-total').textContent = eur(total);
+    $('t-start').textContent = 'Start: ' + eur(state.budget) + ' am ' + when(state.startedAt);
+    $('t-pnl').textContent = signed(pnl);
+    $('t-pnl').className = 'value ' + dir(pnl);
+    $('t-pct').textContent = pct(pnl / state.budget) + ' seit Start';
+    $('t-cash').textContent = eur(state.cash);
+    $('t-inv').textContent = eur(total - state.cash) + ' in Coins';
+    $('t-trades').textContent = String(sells.length);
+    $('t-fees').textContent = sells.length
+      ? wins + ' mit Gewinn, ' + (sells.length - wins) + ' mit Verlust · ' + eur(state.fees) + ' Kosten'
+      : eur(state.fees) + ' Kosten bisher';
+    $('toggle').textContent = paused ? 'Bot fortsetzen' : 'Bot pausieren';
+    $('budget').value = state.budget;
+
+    var pts = state.equity.concat([{ t: Date.now(), v: total }]);
+    drawChart($('chart'), pts, state.budget);
+    $('chart-hint').textContent = state.equity.length < 3
+      ? 'Der Verlauf füllt sich mit jeder vollen Stunde. Die gestrichelte Linie ist dein Startbudget.'
+      : 'Die gestrichelte Linie ist dein Startbudget.';
+    $('chart-table').innerHTML = '<tr><th>Zeit</th><th>Gesamtwert</th></tr>' +
+      pts.slice(-24).reverse().map(function (p) {
+        return '<tr><td>' + when(p.t) + '</td><td>' + eur(p.v) + '</td></tr>';
+      }).join('');
+
+    // Positionen
+    var syms = Object.keys(state.pos);
+    $('positions').innerHTML = !syms.length
+      ? '<p class="empty">' + (riskOn
+        ? 'Gerade keine. Der Bot wartet, bis ein Coin klar steigt.'
+        : 'Gerade keine. Der Gesamtmarkt ist schwach, deshalb bleibt der Bot in Euro.') + '</p>'
+      : '<table><tr><th>Coin</th><th>Einstieg</th><th>Wert</th><th>Ergebnis</th></tr>' +
+        syms.map(function (s) {
+          var p = state.pos[s], val = p.qty * p.last, d = val - p.cost;
+          return '<tr><td>' + NAMES[s] + ' <small>' + s + '</small></td><td>' + price(p.entry) + '</td><td>' + eur(val) +
+            '</td><td><span class="' + dir(d) + '">' + pct(d / p.cost) + '</span></td></tr>';
+        }).join('') + '</table>';
+
+    // Markt
+    $('market').innerHTML = '<p class="hint" style="margin-bottom:.5rem">Gesamtmarkt: ' +
+      (riskOn ? 'stark genug – der Bot darf kaufen.' : 'schwach – der Bot kauft nicht und hält Euro.') + '</p><table><tr><th>Coin</th><th>Preis</th><th>24 h</th><th>Trend</th></tr>' +
+      COINS.filter(function (c) { return lastMarket[c[0]]; }).map(function (c) {
+        var m = lastMarket[c[0]], note = state.pos[c[0]] ? 'im Depot' : '';
+        return '<tr><td>' + c[1] + ' <small>' + c[0] + '</small></td><td>' + price(m.price) +
+          '</td><td><span class="' + dir(m.change24) + '">' + pct(m.change24) + '</span></td><td>' +
+          (m.up ? 'aufwärts' : 'abwärts') + (note ? ' · ' + note : '') + '</td></tr>';
+      }).join('') + '</table>';
+
+    // Trades
+    var tr = state.trades.slice(-25).reverse();
+    $('trades').innerHTML = !tr.length
+      ? '<p class="empty">Noch keine Trades. Der Bot kauft erst, wenn der Gesamtmarkt und ein Coin klar steigen – das kann Tage oder Wochen dauern.</p>'
+      : '<table><tr><th>Zeit</th><th>Aktion</th><th>Preis</th><th>Betrag</th><th>Grund</th><th>Ergebnis</th></tr>' +
+        tr.map(function (t) {
+          var buy = t.side === 'buy';
+          return '<tr><td>' + when(t.t) + '</td><td>' + (buy ? 'Kauf ' : 'Verkauf ') + t.sym +
+            '</td><td>' + price(t.price) + '</td><td>' + eur(t.eur) + '</td><td>' +
+            (buy ? 'Aufwärtstrend' : REASON[t.reason]) + '</td><td>' +
+            (buy ? '' : '<span class="' + dir(t.pnl) + '">' + signed(t.pnl) + '</span>') + '</td></tr>';
+        }).join('') + '</table>';
+  }
+
+  var btKey = '';
+  function renderBacktest(closed) {
+    var first = closed[Object.keys(closed)[0]];
+    var key = state.budget + ':' + first[first.length - 1].t;
+    if (key === btKey) return;
+    btKey = key;
+    var r = Bot.backtest(closed, state.budget);
+    if (!r) { $('backtest').textContent = 'Noch nicht genug Kursdaten.'; return; }
+    var days = Math.round((r.to - r.from) / 86400000);
+    var d = r.end - state.budget, h = r.hold - state.budget;
+    $('backtest').innerHTML =
+      '<div class="scroll"><table class="wrap"><tr><th>Letzte ' + days + ' Tage, Start ' + eur(state.budget) + '</th><th>Endwert</th><th>Ergebnis</th></tr>' +
+      '<tr><td>Der Bot</td><td>' + eur(r.end) + '</td><td><span class="' + dir(d) + '">' + pct(d / state.budget) + '</span></td></tr>' +
+      '<tr><td>Alle Coins kaufen und liegen lassen</td><td>' + eur(r.hold) + '</td><td><span class="' + dir(h) + '">' + pct(h / state.budget) + '</span></td></tr></table></div>' +
+      '<p style="margin-top:.6rem">' + r.trades + ' Trades, davon ' + r.wins + ' Verkäufe mit Gewinn und ' + r.losses +
+      ' mit Verlust, ' + eur(r.fees) + ' Kosten. Die Vergangenheit sagt nichts Sicheres über die Zukunft.</p>';
+  }
+
+  // ---------- Diagramm ----------
+  function drawChart(el, pts, base) {
+    var W = el.clientWidth || 600, H = 230, m = { l: 6, r: 62, t: 14, b: 24 };
+    var t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+    if (t1 - t0 < 60000) t1 = t0 + 60000;
+    var lo = base, hi = base;
+    pts.forEach(function (p) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
+    var pad = Math.max((hi - lo) * 0.15, base * 0.01);
+    lo -= pad; hi += pad;
+    var x = function (t) { return m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r); };
+    var y = function (v) { return m.t + (hi - v) / (hi - lo) * (H - m.t - m.b); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gesamtwert des Depots im Zeitverlauf">';
+    for (var i = 0; i <= 3; i++) {
+      var v = lo + (hi - lo) * i / 3;
+      svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) +
+        '" stroke="var(--line)"/><text x="' + (W - m.r + 8) + '" y="' + (y(v) + 4) + '">' + eur(v) + '</text>';
+    }
+    svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(base) + '" y2="' + y(base) +
+      '" stroke="var(--dim)" stroke-dasharray="4 4"/>';
+    var fmt = t1 - t0 > 2 * 86400000
+      ? { day: '2-digit', month: '2-digit' } : { hour: '2-digit', minute: '2-digit' };
+    svg += '<text x="' + m.l + '" y="' + (H - 6) + '">' + new Date(t0).toLocaleString('de-DE', fmt) + '</text>' +
+      '<text x="' + (W - m.r) + '" y="' + (H - 6) + '" text-anchor="end">jetzt</text>';
+    svg += '<path fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="' +
+      pts.map(function (p, j) { return (j ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.v).toFixed(1); }).join('') + '"/>';
+    var last = pts[pts.length - 1];
+    svg += '<circle cx="' + x(last.t) + '" cy="' + y(last.v) + '" r="4.5" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/>';
+    svg += '<g id="hover" visibility="hidden"><line y1="' + m.t + '" y2="' + (H - m.b) +
+      '" stroke="var(--dim)"/><circle r="4.5" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/></g></svg>' +
+      '<div class="tip" hidden></div>';
+    el.innerHTML = svg;
+
+    var node = el.querySelector('svg'), hov = el.querySelector('#hover'), tip = el.querySelector('.tip');
+    function move(ev) {
+      var r = node.getBoundingClientRect();
+      var px = (ev.clientX - r.left) / r.width * W, best = pts[0], bd = Infinity;
+      pts.forEach(function (p) { var d = Math.abs(x(p.t) - px); if (d < bd) { bd = d; best = p; } });
+      var cx = x(best.t);
+      hov.setAttribute('visibility', 'visible');
+      hov.firstChild.setAttribute('x1', cx); hov.firstChild.setAttribute('x2', cx);
+      hov.lastChild.setAttribute('cx', cx); hov.lastChild.setAttribute('cy', y(best.v));
+      tip.hidden = false;
+      tip.textContent = when(best.t) + ' · ' + eur(best.v);
+      var half = tip.offsetWidth / 2;
+      tip.style.left = Math.min(Math.max(cx / W * r.width, half), r.width - half) + 'px';
+    }
+    node.addEventListener('pointermove', move);
+    node.addEventListener('pointerdown', move);
+    node.addEventListener('pointerleave', function () {
+      hov.setAttribute('visibility', 'hidden'); tip.hidden = true;
+    });
+  }
+
+  // ---------- Bedienung ----------
+  $('toggle').addEventListener('click', function () {
+    paused = !paused;
+    localStorage.setItem(KEY + '.paused', paused ? '1' : '0');
+    tick();
+    if (state) render();
+  });
+
+  $('reset').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var b = Math.round(+$('budget').value);
+    if (!(b >= 10)) { alert('Bitte mindestens 10 € eingeben.'); return; }
+    if (state && !confirm('Wirklich neu starten mit ' + eur(b) + '? Der bisherige Verlauf wird gelöscht.')) return;
+    localStorage.removeItem(KEY);
+    state = null;
+    btKey = '';
+    $('budget').value = b;
+    tick();
+  });
+
+  // In der Desktop-App selbst braucht es den Download-Knopf nicht.
+  if (/Electron/.test(navigator.userAgent)) $('download').hidden = true;
+
+  var installEvent = null;
+  window.addEventListener('beforeinstallprompt', function (ev) {
+    ev.preventDefault(); installEvent = ev; $('install').hidden = false;
+  });
+  $('install').addEventListener('click', function () {
+    if (installEvent) installEvent.prompt();
+    installEvent = null; $('install').hidden = true;
+  });
+
+  var resizeTimer;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { if (state) render(); }, 150);
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+
+  if (state) render();
+  tick();
+  setInterval(tick, 60000);
+})();
+</script>
+</body>
+</html>
