@@ -1,0 +1,67 @@
+{
+  "title": "Warum fast jedes YouTube-Video in den ersten 30 Sekunden verliert",
+  "lang": "de",
+  "channel": "Dein Kanal",
+  "music": "chill",
+  "theme": { "accent": "#ff3d57", "accent2": "#ffb000" },
+  "thumbnail": { "text": "30 *Sekunden* entscheiden", "badge": "30s", "tag": "Der Hook-Fehler" },
+  "scenes": [
+    {
+      "type": "title",
+      "kicker": "Der Hook-Fehler",
+      "text": "30 Sekunden *entscheiden* alles",
+      "sub": "Und die meisten verschenken sie.",
+      "say": "Die meisten Videos verlieren ihre Zuschauer, bevor sie überhaupt angefangen haben."
+    },
+    {
+      "type": "stat",
+      "kicker": "Rechenbeispiel",
+      "value": 55,
+      "unit": " %",
+      "label": "So viele sind in diesem Beispiel nach 30 Sekunden noch da",
+      "say": "Nimm ein Beispiel. Von hundert Leuten, die klicken, sind nach dreißig Sekunden noch fünfundfünfzig da."
+    },
+    {
+      "type": "bullets",
+      "heading": "Drei Dinge, die den Anfang töten",
+      "items": [
+        "Ein langes Intro mit Logo",
+        "Die Begrüßung vor dem Versprechen",
+        "Der Satz: *bevor wir anfangen*"
+      ],
+      "say": "Drei Dinge töten den Anfang. Ein langes Intro mit Logo. Die Begrüßung vor dem Versprechen. Und der Satz, bevor wir anfangen."
+    },
+    {
+      "type": "compare",
+      "heading": "Gleiche Idee, anderer Anfang",
+      "left": { "title": "Schwach", "items": ["Hallo und willkommen", "Heute geht es um", "Vorher kurz zu mir"] },
+      "right": { "title": "Stark", "win": true, "items": ["Das Ergebnis zuerst", "Ein klares Versprechen", "Sofort der erste Schritt"] },
+      "say": "Gleiche Idee, anderer Anfang. Links erklärst du, wer du bist. Rechts zeigst du sofort, was der Zuschauer bekommt."
+    },
+    {
+      "type": "bars",
+      "heading": "Wo die Zuschauer gehen (Beispielwerte)",
+      "unit": " %",
+      "data": [
+        { "label": "0:00", "value": 100 },
+        { "label": "0:15", "value": 70 },
+        { "label": "0:30", "value": 55 },
+        { "label": "1:00", "value": 48 }
+      ],
+      "say": "Der größte Verlust passiert ganz am Anfang. Danach wird die Kurve flach."
+    },
+    {
+      "type": "quote",
+      "text": "Sag im ersten Satz, was der Zuschauer *bekommt*.",
+      "by": "Die eine Regel",
+      "say": "Wenn du dir nur eine Regel merkst, dann diese. Sag im ersten Satz, was der Zuschauer bekommt."
+    },
+    {
+      "type": "outro",
+      "text": "Probier es beim *nächsten* Video",
+      "sub": "Mehr davon jede Woche.",
+      "button": "Abonnieren",
+      "say": "Probier es beim nächsten Video aus. Und wenn es geholfen hat, abonniere den Kanal."
+    }
+  ]
+}

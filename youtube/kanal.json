@@ -1,0 +1,24 @@
+{
+  "autopilot": true,
+  "kanal": "",
+  "nische": "",
+  "sprache": "de",
+  "video_minuten": 5,
+  "shorts_pro_video": 3,
+  "upload": {
+    "weg": "auto",
+    "sichtbarkeit": "public",
+    "abonnenten_benachrichtigen": true
+  },
+  "kommentare": {
+    "antworten": true,
+    "max_pro_lauf": 20
+  },
+  "stimme": {
+    "weg": "speko",
+    "voice": "Reinhard",
+    "provider": "inworld:inworld-tts-2"
+  },
+  "musik": "chill",
+  "theme": { "accent": "#ff3d57", "accent2": "#ffb000" }
+}
