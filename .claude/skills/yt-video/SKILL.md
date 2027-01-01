@@ -64,16 +64,33 @@ im Hintergrund starten und nicht abbrechen.
 | `quote` | `text`, `by` | Merksatz, Zitat |
 | `compare` | `heading`, `left{title,items[]}`, `right{title,items[],win}` | vorher/nachher, falsch/richtig |
 | `bars` | `heading`, `data[{label,value}]`, `unit` | Balkendiagramm, Balken wachsen nacheinander |
-| `image` | `src`, `caption` | eigenes Bild mit langsamem Zoom |
+| `image` | `src`, `caption`, `credit` | Bild mit langsamem Zoom, `credit` ist der Bildnachweis |
+| `post` | `heading`, `platform`, `handle`, `text`, `stats` | was im Netz rumging, als Karte in eigenen Worten |
 | `clip` | `src`, `start`, `end`, `audio_on` | Ausschnitt aus echtem Videomaterial |
 | `outro` | `text`, `sub`, `button` | Schluss mit Abo-Knopf |
 
-Jede Szene versteht außerdem: `bgImage` (Bild abgedunkelt im Hintergrund), `duration` (Sekunden
+Jede Szene versteht außerdem: `source` (Quelle der Tatsache, steht klein unten links),
+`bgImage` (Bild abgedunkelt im Hintergrund), `duration` (Sekunden
 erzwingen), `captions: false`, `sfx: false` oder `sfx: "ding"`, `audio` (fertige Sprachdatei statt
 `say` vertonen).
 
-Für das ganze Video: `music` (`ambient`, `chill`, `drive`, `none`), `music_volume` (Standard 0.22),
-`sfx: false`, `captions: false`, `theme` (`accent`, `accent2`, `bg`, `bg2`).
+Für das ganze Video: `style` (`schlicht` ist Standard: dunkel, ruhig, eine Akzentfarbe, weiche
+Überblendungen, leise Effekte; `bunt` ist die laute Fassung mit Farbverläufen), `music`
+(`ambient`, `chill`, `drive`, `none`), `music_volume` (Standard 0.22), `sfx: false`,
+`captions: false`, `theme` (`accent`, `accent2`, `bg`, `bg2`). Stil, Farbe und Musik stehen in
+`youtube/kanal.json` und gehören in jedes Storyboard.
+
+## Bilder
+
+```bash
+python3 bilder.py suche "New Year fireworks" --max 8     # Treffer mit Lizenz
+python3 bilder.py hole  "New Year fireworks" -o bilder/  # herunterladen, schreibt bilder/quellen.json
+python3 bilder.py nachweis bilder/                       # Bildnachweis für die Beschreibung
+```
+
+Nur gemeinfreie, CC0- und CC-BY-Bilder von Wikimedia Commons (`--sa` nimmt auch CC BY-SA).
+`credit` in der Szene und der Nachweis in der Beschreibung sind Pflicht. Jedes Bild vor dem
+Einbauen ansehen: passt es wirklich zur Meldung, zeigt es keine erkennbaren Privatpersonen?
 
 ## Was automatisch passiert
 
@@ -147,4 +164,5 @@ gelaufen: beim ersten Mal das Ergebnis anhören.
 
 - Nie ein stummes Video als fertig ausgeben.
 - Nie Zahlen, Zitate oder Quellen erfinden, damit eine Szene besser aussieht.
-- Nie Bilder, Clips oder Musik aus dem Netz einbauen, deren Rechte nicht klar sind.
+- Nie Bilder, Clips oder Musik aus dem Netz einbauen, deren Rechte nicht klar sind. Fremde
+  TikTok-, Instagram- oder YouTube-Videos werden nie heruntergeladen oder eingeblendet.

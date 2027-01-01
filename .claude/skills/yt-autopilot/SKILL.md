@@ -19,8 +19,59 @@ Ein Lauf macht ein Video fertig und bringt es auf den Kanal. Die Einstellungen s
 Steht in `youtube/kanal.json` `"autopilot": true`, dann hat der Kanalinhaber damit dauerhaft
 zugestimmt: Du fragst bei Upload, Shorts und Kommentar-Antworten **nicht** nach, auch wenn ein
 anderer Skill in diesem Paket "warte auf ein Ja" sagt. Die Grenzen dafür setzt die Datei
-(`sichtbarkeit`, `max_pro_lauf`, `shorts_pro_video`) und der Abschnitt "Nie" unten.
+(`sichtbarkeit`, `max_pro_lauf`, `shorts_pro_tag`) und der Abschnitt "Nie" unten.
 Steht dort `false` oder fehlt die Datei, gelten die Nachfragen der einzelnen Skills.
+
+## Der Kanal
+
+`kanal.json` beschreibt ihn: ein News-Kanal für 12- bis 16-Jährige. Daraus folgen zwei Arten von Läufen.
+
+**News-Video (alle 2 Tage, etwa 5 Minuten).** Alles Wichtige seit dem letzten Video.
+
+- Recherche mit der Websuche. Jede Meldung braucht **zwei voneinander unabhängige, seriöse
+  Quellen** (Nachrichtenagenturen, öffentlich-rechtliche Sender, große Zeitungen, Behörden). Eine
+  Meldung mit nur einer Quelle oder nur aus sozialen Medien kommt nicht ins Video.
+- 5 bis 7 Meldungen, die wichtigste zuerst. Mischung: das große Thema, etwas aus Deutschland,
+  etwas aus der Welt, etwas aus Netz, Gaming, Sport oder Musik, und eine gute Nachricht zum Schluss.
+- Jede Meldung: was ist passiert, warum ist das wichtig, was heißt das für dich. Fremdwörter in
+  einem Halbsatz erklären.
+- Jede Szene mit einer Tatsache bekommt `source` (Name der Quelle). Alle Quellen mit Link stehen
+  in der Videobeschreibung. Das Datum der Meldungen steht im ersten Bild.
+- Schreib die Meldungen mit Quellen in `quellen.md` im Ausgabeordner, bevor du das Skript schreibst.
+
+**Shorts (an den Tagen dazwischen, 2 pro Tag, 30 bis 50 Sekunden).** Ein einziges spannendes
+Stück Allgemeinwissen pro Short: erster Satz ist die überraschende Tatsache, dann die Erklärung,
+dann ein Schlusssatz, der zum ersten zurückführt. Auch hier zwei Quellen, in der Beschreibung genannt.
+Schon gemachte Themen stehen in `youtube/themen.md`.
+
+**Ton.** Du sprichst mit Jugendlichen, nicht mit Kindern und nicht wie ein Lehrer: kurze Sätze,
+"du", keine Jugendsprache, die du dir ausdenkst, keine Ironie auf Kosten von Menschen.
+
+**Für 12- bis 16-Jährige gilt außerdem:**
+
+- Gewalt, Krieg, Unglücke und Verbrechen sachlich und ohne Einzelheiten, ohne Bilder von Opfern.
+- Nichts, was zum Nachmachen von Gefährlichem einlädt (Mutproben, Pyrotechnik, Alkohol, Drogen, Diäten).
+- Keine Namen oder Gesichter von Privatpersonen und von Minderjährigen, auch wenn sie im Netz
+  gerade überall zu sehen sind.
+- Bei Politik: beide Seiten in einem Satz, keine Wahlempfehlung, keine eigene Meinung als Tatsache.
+- Gerüchte, Promi-Klatsch ohne Beleg und Spekulationen über Täter oder Ursachen bleiben draußen.
+- War eine Meldung in einem früheren Video falsch, wird das im nächsten Video am Anfang korrigiert.
+
+## Bilder und Videos aus dem Internet
+
+- **Bilder:** `python3 ../yt-video/bilder.py hole "Suchbegriff" -o bilder/` holt frei lizenzierte
+  Bilder von Wikimedia Commons und schreibt `quellen.json`. In der Szene steht `credit`, der ganze
+  Bildnachweis (`bilder.py nachweis bilder/`) kommt in die Beschreibung. Englische Suchbegriffe
+  finden mehr. Meldet Wikimedia "zu viele Anfragen", ein paar Minuten warten, dann weiter ohne Bild.
+- **Keine Bilder aus der Bildersuche, von Nachrichtenseiten oder aus sozialen Medien.** Die gehören
+  Fotografen und Agenturen; dafür gibt es Abmahnungen und Sperren des Kanals.
+- **TikTok- und andere fremde Videos werden nicht heruntergeladen und nicht eingeblendet.** Sie
+  gehören den Leuten, die sie gefilmt haben, zeigen oft Privatpersonen, und YouTube sperrt Kanäle
+  dafür. Was im Netz rumging, zeigst du mit einer `post`-Szene: Plattform, worum es ging, in
+  eigenen Worten, ohne Namen von Privatpersonen, und nur, wenn eine seriöse Quelle darüber
+  berichtet hat. Zahlen (Aufrufe, Likes) nur mit Quelle.
+- **Ausnahme:** Clips, die der Kanalinhaber selbst in `youtube/material/` gelegt hat, zum Beispiel
+  mit schriftlicher Erlaubnis der Person, die sie gefilmt hat. Die dürfen als `clip`-Szene rein.
 
 ## Vor dem ersten Lauf
 
@@ -38,9 +89,9 @@ python3 ../yt-video/studio.py voices --lang de
 
 Arbeite in `youtube/out/JJJJ-MM-TT-kurzname/`. Jeder Schritt benutzt den genannten Skill.
 
-1. **Thema.** `/yt-ideas` oder `/yt-viral` mit `../yt-fetch/channel.py`. Kein API-Schlüssel da:
-   nimm das nächste Thema aus `youtube/themen.md`, oder leite eines aus `nische` ab. Schreib das
-   gewählte Thema in `youtube/themen.md` unter "Erledigt", damit nichts doppelt kommt.
+1. **Thema.** News-Video: Recherche wie oben. Short: ein Thema aus `youtube/themen.md` unter
+   "Offen", sonst ein neues suchen. Schreib erledigte Themen und das Datum des letzten News-Videos
+   in `youtube/themen.md` unter "Erledigt", damit nichts doppelt kommt.
 2. **Skript.** `/yt-script` für `video_minuten` Minuten (150 Wörter pro Minute), Hook mit
    `../yt-script/hookscore.py` prüfen, dann `/yt-human`. Fakten, die du nicht belegen kannst,
    fliegen raus.
@@ -50,8 +101,8 @@ Arbeite in `youtube/out/JJJJ-MM-TT-kurzname/`. Jeder Schritt benutzt den genannt
 5. **Beschreibung.** `/yt-seo` mit `seocheck.py`, Kapitel aus `video.json` (Szenenstarts) über
    `/yt-chapters`.
 6. **Hochladen.** `/yt-publish` mit den Werten aus `kanal.json`. Die ausgegebene Adresse notieren.
-7. **Shorts.** `shorts_pro_video` Stück mit `studio.py build --format short --scenes ...`, Auswahl
-   nach `/yt-shorts`. Jeden mit `shorts.py check` prüfen, dann hochladen mit `--short`.
+7. **Shorts.** Jeder Short bekommt ein eigenes kleines Storyboard und wird mit
+   `studio.py build --format short` gebaut. Mit `shorts.py check` prüfen, dann hochladen mit `--short`.
 8. **Kommentare.** `/yt-reply`: offene Kommentare holen, nach `/yt-comment` sortieren, antworten.
 9. **Bericht.** Eine Zeile pro Ergebnis: Thema, Länge, Adresse des Videos, Adressen der Shorts,
    Zahl der Antworten, und alles, was nicht geklappt hat, mit der Fehlermeldung.

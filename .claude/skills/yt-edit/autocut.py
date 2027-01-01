@@ -178,7 +178,8 @@ def main():
             mix += fx[:, None]
         if args.music != "none":
             bed = audio.music(args.music, len(voice) / SR)[:len(voice)] * args.music_volume
-            mix += audio.duck(bed, voice)
+            bed = audio.duck(bed, voice)
+            mix[:len(bed)] += bed
         mixed = tmp / "mix.wav"
         audio.write_wav(mixed, np.tanh(mix * 1.05))
         run(["ffmpeg", "-v", "error", "-y", "-i", str(cut), "-i", str(mixed), "-map", "0:v", "-map", "1:a",

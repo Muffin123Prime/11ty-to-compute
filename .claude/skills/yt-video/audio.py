@@ -228,7 +228,8 @@ def duck(music_st, voice_mono, depth=0.72):
     env = _smooth(np.abs(voice_mono), 60)
     env = _smooth((env > 0.02).astype(float), 350)
     gain = 1.0 - depth * np.clip(env * 1.4, 0, 1)
-    return music_st * gain[:, None]
+    n = min(len(music_st), len(gain))               # Längen können um ein Sample abweichen
+    return music_st[:n] * gain[:n, None]
 
 
 # ── WAV ───────────────────────────────────────────────────────────────────────

@@ -34,7 +34,7 @@ FPS = 30
 VOICE_START = 0.35          # Sprache beginnt kurz nach dem Szenenwechsel
 TAIL = 0.55                 # Luft nach dem letzten Wort
 MIN_DUR = {"title": 3.0, "bullets": 4.0, "stat": 3.5, "quote": 4.0, "compare": 5.0,
-           "bars": 4.5, "image": 3.5, "outro": 4.0}
+           "bars": 4.5, "image": 3.5, "outro": 4.0, "post": 4.5}
 TYPES = set(MIN_DUR) | {"clip"}
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920)}
 ENV_FILES = [Path.home() / ".claude" / "youtube" / ".env", Path.cwd() / "youtube" / ".env",
@@ -251,7 +251,7 @@ def reveal_count(s):
         return len(s.get("data", []))
     if t == "compare":
         return 2
-    if t in ("stat", "quote", "outro", "image"):
+    if t in ("stat", "quote", "outro", "image", "post"):
         return 1
     return 0
 
@@ -282,8 +282,8 @@ def plan(sb, base, work, fmt, only, cfg):
             dur = float(s.get("duration", dur))
         dur = round(dur * FPS) / FPS
         k = reveal_count(s)
-        if s["type"] in ("stat", "quote", "outro", "image"):
-            at = [min(1.7, dur * 0.4)]
+        if s["type"] in ("stat", "quote", "outro", "image", "post"):
+            at = [0.7 if s["type"] in ("image", "post") else min(1.7, dur * 0.4)]
         elif k:
             span = max(1.0, dur - 1.6)
             at = [round(0.7 + j * span / k, 2) for j in range(k)]
@@ -342,7 +342,7 @@ def render_video(sb, plans, total, size, short, work, workers):
         data.update({"W": W, "H": H, "fps": FPS, "dur": p["dur"], "offset": p["offset"], "total": total,
                      "short": short, "first": n == 0, "last": n == len(plans) - 1, "at": p["at"],
                      "captions": p["caps"], "theme": sb.get("theme", {}), "channel": sb.get("channel"),
-                     "locale": sb.get("locale", "de-DE")})
+                     "locale": sb.get("locale", "de-DE"), "style": sb.get("style", "schlicht")})
         jobs.append({"scene": data, "out": str(out)})
     if jobs:
         jf = work / "jobs.json"
@@ -388,16 +388,17 @@ def mix_audio(sb, plans, total, work):
             if ca is not None:
                 put(voice, ca, p["offset"])
         for t, name, gain in p["events"]:
-            put(fx, audio.sfx(name), p["offset"] + t, gain * float(sb.get("sfx_volume", 1.0)))
+            put(fx, audio.sfx(name), p["offset"] + t, gain * float(sb.get("sfx_volume", 1.0 if sb.get("style") == "bunt" else 0.55)))
 
     peak = np.max(np.abs(voice))
     if peak > 0:
         voice *= 0.85 / peak
     out = np.stack([voice + fx, voice + fx], axis=1)
-    style = sb.get("music", "chill")
+    style = sb.get("music", "chill" if sb.get("style") == "bunt" else "ambient")
     if style and style != "none":
         bed = audio.music(style, n / SR) * float(sb.get("music_volume", 0.22))
-        out += audio.duck(bed, voice)
+        bed = audio.duck(bed, voice)
+        out[:len(bed)] += bed
     out = np.tanh(out * 1.05)                     # weicher Begrenzer
     wav = work / "audio.wav"
     audio.write_wav(wav, out)
@@ -499,7 +500,7 @@ def cmd_thumb(args):
     out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     t.update({"type": "thumb", "W": 1280, "H": 720, "dur": 5, "fps": FPS, "short": False,
-              "theme": sb.get("theme", {})})
+              "theme": sb.get("theme", {}), "style": sb.get("style", "schlicht")})
     jf = out.parent / ".thumb-job.json"
     jf.write_text(json.dumps([{"scene": t, "still": str(out)}]), encoding="utf-8")
     r = subprocess.run(["node", str(HERE / "render.cjs"), str(jf)])

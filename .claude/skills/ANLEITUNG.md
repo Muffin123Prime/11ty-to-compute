@@ -24,9 +24,11 @@ Fertige Dateien liegen in `youtube/out/`. Eigene Aufnahmen, Bilder und Logos leg
 | Feld | Bedeutung |
 | --- | --- |
 | `autopilot` | `true`: Claude lädt hoch und antwortet, ohne vorher zu fragen. `false`: Claude fragt jedes Mal. |
-| `nische` | Worum geht es auf deinem Kanal? **Bitte einmal ausfüllen.** |
+| `nische`, `zielgruppe` | Worum es geht und für wen: News für 12- bis 16-Jährige |
+| `rhythmus` | alle 2 Tage ein News-Video, dazwischen 2 Shorts pro Tag |
 | `video_minuten` | Länge der langen Videos |
-| `shorts_pro_video` | Wie viele Shorts pro Video |
+| `shorts_pro_tag` | Wie viele Shorts an den Tagen dazwischen |
+| `stil`, `theme`, `musik` | Aussehen: `schlicht` (Standard) oder `bunt`, Akzentfarbe, Musik |
 | `upload.sichtbarkeit` | `public`, `unlisted` oder `private` |
 | `upload.weg` | `api` (direkt), `blotato` oder `auto` |
 | `kommentare.max_pro_lauf` | Höchstzahl Antworten pro Lauf |
@@ -72,6 +74,14 @@ Wer beides will, richtet beide Wege ein und lässt `upload.weg` auf `auto`.
 
 Schlüssel gehören nie in den Chat und nie ins Repository. Sie stehen als Umgebungsvariable in der
 Cloud-Umgebung oder lokal in `~/.claude/youtube/.env`.
+
+## Bilder und fremde Videos
+
+Bilder kommen von Wikimedia Commons, nur mit freier Lizenz, und der Bildnachweis steht in jeder
+Videobeschreibung. Fremde TikTok-Videos blendet das Paket nicht ein: Sie gehören den Leuten, die
+sie gefilmt haben, und YouTube sperrt Kanäle dafür. Was im Netz rumging, wird als Karte in eigenen
+Worten gezeigt. Clips, für die du die Erlaubnis hast, legst du in `youtube/material/`; die werden
+eingebaut.
 
 ## Was das Paket nicht kann
 

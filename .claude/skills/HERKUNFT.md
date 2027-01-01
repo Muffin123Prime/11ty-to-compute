@@ -21,6 +21,7 @@ Geändert an den übernommenen Dateien: Pfade auf `../yt-fetch/`, in fünf `SKIL
 | --- | --- |
 | `yt-video/studio.py` | Storyboard zu fertigem Video: Stimme, Szenen, Untertitel, Ton, Thumbnail |
 | `yt-video/render.cjs`, `yt-video/scene.html` | animierte Szenen Bild für Bild rendern (Playwright/Chromium, ffmpeg) |
+| `yt-video/bilder.py` | frei lizenzierte Bilder von Wikimedia Commons suchen und laden, mit Bildnachweis |
 | `yt-video/audio.py` | Soundeffekte und Musik berechnen (numpy), Musik unter Sprache absenken |
 | `yt-edit/autocut.py` | echte Aufnahmen schneiden: Pausen, Zoom-Schnitte, Musik, Effekte |
 | `yt-publish/ytapi.py` | YouTube Data API: verbinden, hochladen, Thumbnail, Kommentare, antworten |
@@ -45,6 +46,12 @@ Geändert an den übernommenen Dateien: Pfade auf `../yt-fetch/`, in fünf `SKIL
   `titlecheck.py`, `seocheck.py`, `drops.py`, `outliers.py`, `deadair.py`, `chapters.py`,
   `publish.py --dry-run`.
 
+* Schlichter Stil (Standard seit dem zweiten Umbau am 01.01.2027), `post`-Szene, Quellenzeile und
+  Bildnachweis: Testvideo quer und hochkant gebaut, Einzelbilder angesehen.
+* `bilder.py`: eine Suche mit Download eines gemeinfreien Bildes (2560x1920) hat geklappt. Wikimedia
+  hat aus dieser Cloud-Umgebung aber mehrfach mit "zu viele Anfragen" abgelehnt; das Werkzeug wartet
+  und versucht es erneut, kann aber trotzdem leer ausgehen.
+
 ## Was nicht geprüft ist
 
 * Kein einziger echter Upload und keine echte Kommentar-Antwort: in dieser Sitzung war kein
@@ -54,4 +61,4 @@ Geändert an den übernommenen Dateien: Pfade auf `../yt-fetch/`, in fünf `SKIL
 * Der Ton wurde gemessen (Pegel, Lautheit, Sprache beginnt zur richtigen Zeit), aber nicht angehört.
 * `thumbs.py`, `swipe.py`, `humanizer.py`, `channel.py` und `transcript.py` wurden nicht mit echten
   Daten ausprobiert.
-* Kein vollständiger Autopilot-Lauf von Thema bis Upload.
+* Kein vollständiger Autopilot-Lauf von Thema bis Upload, und noch kein echtes News-Video mit Recherche.
