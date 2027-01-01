@@ -45,6 +45,7 @@ textarea { min-height: 5.5rem; resize: vertical; line-height: 1.4; }
 label { display: block; font-size: .86rem; color: var(--leise); }
 label > input, label > select, label > textarea { margin-top: .25rem; color: var(--tinte); font-size: 1rem; }
 .leise { color: var(--leise); }
+.klein-text { font-size: .88rem; border-top: 1px solid var(--linie); padding-top: 1rem; }
 .fehler { color: var(--warn); }
 
 /* Anmeldung */
@@ -179,7 +180,7 @@ function melden(text) {
 
 // -------------------------------------------------------------- Kryptografie
 async function ableiten(passwort, salz, iter) {
-  const basis = await crypto.subtle.importKey('raw', te.encode(passwort.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const basis = await crypto.subtle.importKey('raw', te.encode(passwort), 'PBKDF2', false, ['deriveBits']);
   const haupt = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salz, iterations: iter }, basis, 256);
   const hk = await crypto.subtle.importKey('raw', haupt, 'HKDF', false, ['deriveBits', 'deriveKey']);
   const leer = new Uint8Array(0);
@@ -219,12 +220,16 @@ async function api(methode, pfad, inhalt, roh) {
   return roh ? new Uint8Array(await r.arrayBuffer()) : r.json();
 }
 
-async function entsperren(passwort) {
-  const t = await (await fetch('/api/tresor', { cache: 'no-store' })).json();
+async function entsperren(eingabe) {
+  // Vorn im Passwort steht die (nicht geheime) Kennung des persönlichen Zugangs.
+  const passwort = eingabe.toLowerCase().replace(/\s+/g, '');
+  const zugang = passwort.split('-')[0];
+  if (!/^[a-z0-9]{5}$/.test(zugang)) throw new Error('Falsches Passwort');
+  const t = await (await fetch('/api/tresor?zugang=' + zugang, { cache: 'no-store' })).json();
   if (!(t.iter >= 100000 && t.iter <= 5000000)) throw new Error('Der Server liefert ungültige Einstellungen.');
   const { auth, kek } = await ableiten(passwort, unb64(t.salz), t.iter);
   const r = await fetch('/api/anmelden', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auth: b64(auth) }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zugang, auth: b64(auth) }),
   });
   const a = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(a.fehler || 'Anmeldung fehlgeschlagen');
@@ -299,10 +304,11 @@ function anmeldungZeigen(hinweis) {
   },
   h('div', { class: 'siegel' }, schlossBild()),
   h('h1', null, 'Briefarchiv'),
-  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor. Das Passwort entschlüsselt sie nur auf diesem Gerät.'),
+  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor. Dein persönliches Passwort entschlüsselt sie nur auf diesem Gerät.'),
   sicher ? h('label', null, 'Passwort', feld) : h('p', { class: 'fehler' }, 'Diese Seite funktioniert nur über eine sichere Verbindung (https://).'),
   sicher && knopf,
-  status);
+  status,
+  h('p', { class: 'leise klein-text' }, 'Noch kein Passwort? Schreib Falk einmal an – er gibt dir dein eigenes.'));
   app.replaceChildren(h('div', { class: 'tor' }, form));
   if (sicher) feld.focus();
 }
