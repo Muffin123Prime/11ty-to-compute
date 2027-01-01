@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { webcrypto, randomBytes, timingSafeEqual, createHash, createHmac } from 'node:crypto';
+import { webcrypto, randomBytes, timingSafeEqual, createHash, createHmac, createPublicKey, verify as signaturPruefen } from 'node:crypto';
 
 const { subtle } = webcrypto;
 const HIER = path.dirname(fileURLToPath(import.meta.url));
@@ -40,18 +40,47 @@ EINMALIG EINRICHTEN (auf dem Rechner, der die Website betreibt)
        Passwort behält der Agent für sich (als BRIEFE_PASSWORT_DATEI ablegen).
   2. node briefarchiv.mjs start
        Startet die Website auf http://127.0.0.1:8787
-  3. Mit HTTPS veröffentlichen. Die Website funktioniert im Browser NUR über
-     HTTPS. Zwei Wege:
-       a) Tunnel oder Reverse-Proxy (Cloudflare Tunnel, Caddy, nginx) davor,
-          der auf http://127.0.0.1:8787 weiterleitet. Dann BRIEFE_PROXY=1.
-       b) Eigenes Zertifikat: BRIEFE_TLS_CERT und BRIEFE_TLS_KEY (Dateipfade)
-          und BRIEFE_HOST=0.0.0.0 setzen.
+  3. Mit HTTPS unter einer FESTEN Adresse veröffentlichen (siehe unten).
+     Die Website funktioniert im Browser NUR über HTTPS.
   4. Den Ordner "briefarchiv-daten" regelmäßig sichern. Er ist vollständig
      verschlüsselt und darf deshalb auch in eine Cloud kopiert werden.
 
+FESTE ADRESSE (wichtig für Passkeys / Face ID)
+  Ein Passkey gehört fest zu einer Web-Adresse. Ändert sich die Adresse,
+  sind alle Passkeys wertlos und jede Person muss neu einrichten. Der
+  kostenlose Cloudflare-"Quick Tunnel" (trycloudflare.com) wechselt die
+  Adresse bei jedem Neustart und ist deshalb ungeeignet. Kostenlos und fest:
+    a) Tailscale Funnel (empfohlen, keine eigene Domain nötig):
+         tailscale funnel 8787
+       Adresse bleibt https://RECHNERNAME.TAILNETZ.ts.net
+    b) Cloudflare Tunnel mit Namen und fester Subdomain – kostenlos, aber
+       nur, wenn schon eine eigene Domain bei Cloudflare liegt:
+         cloudflared tunnel create briefe
+         cloudflared tunnel route dns briefe briefe.DEINE-DOMAIN.de
+         cloudflared tunnel run --url http://127.0.0.1:8787 briefe
+    c) Eigener Server mit Zertifikat: BRIEFE_TLS_CERT, BRIEFE_TLS_KEY und
+       BRIEFE_HOST=0.0.0.0 setzen.
+  Bei a) und b) zusätzlich BRIEFE_PROXY=1 setzen. Immer die Adresse fest
+  eintragen:  BRIEFE_ADRESSE=https://die-feste-adresse
+  Frontend getrennt hosten (z. B. GitHub Pages) hilft NICHT: Die Daten
+  kämen weiter vom Server mit wechselnder Adresse.
+
+PASSKEYS (Face ID / Touch ID / Fingerabdruck)
+  Wer sich mit einem Einmal-Passwort anmeldet, kann dabei auf seinem Gerät
+  einen Passkey einrichten. Danach reicht auf diesem Gerät Face ID – ohne
+  den Agenten zu fragen. Pro Einmal-Passwort ist genau ein Passkey möglich;
+  ein weiteres Gerät braucht also wieder ein Einmal-Passwort.
+  Der Archiv-Schlüssel wird dabei mit einem Geheimnis verpackt, das nur das
+  Gerät nach Face ID herausgibt (WebAuthn-PRF). Der Server bekommt es nie.
+  Geräte ohne diese Funktion benutzen weiter Einmal-Passwörter.
+    passkeys                       alle Passkeys mit Person und Gerät
+    passkey-loeschen ID|NAME       löscht einen Passkey sofort
+    passkey-loeschen NAME --alle   löscht alle Passkeys einer Person
+  Gerät verloren oder Person soll nicht mehr hinein: Passkey löschen.
+
 ZUGANG FÜR MENSCHEN (Einmal-Passwörter)
-  Menschen haben KEIN festes Passwort. Wer in das Archiv möchte, schreibt
-  jedes Mal dem Agenten. Der Agent erzeugt dann ein Einmal-Passwort:
+  Menschen haben KEIN festes Passwort. Wer in das Archiv möchte und (noch)
+  keinen Passkey hat, schreibt dem Agenten. Der erzeugt ein Einmal-Passwort:
     zugang-neu "NAME" [--minuten 30]
   Dieses Passwort gilt für genau EINE Anmeldung und verfällt ungenutzt nach
   30 Minuten. Nach der Anmeldung ist es verbraucht. Wer die Seite sperrt,
@@ -75,10 +104,17 @@ EINSTELLUNGEN (Umgebungsvariablen)
   BRIEFE_DATEN           Datenordner, Standard ./briefarchiv-daten
   PORT, BRIEFE_HOST      Standard 8787 und 127.0.0.1
   BRIEFE_PROXY=1         wenn ein Proxy/Tunnel davor sitzt
+  BRIEFE_ADRESSE         die feste öffentliche Adresse, z. B. https://x.ts.net
 
 BEFEHLE FÜR DEN AGENTEN (Ausgabe immer als JSON)
-  liste [--eingang] [--suche TEXT] [--kategorie NAME]
-      Alle Briefe mit ihren Angaben. --eingang zeigt nur unsortierte.
+  liste [--eingang] [--offen] [--suche TEXT] [--kategorie NAME]
+      Alle Briefe mit ihren Angaben. --eingang zeigt nur unsortierte,
+      --offen nur solche, die noch nicht erledigt sind.
+  fristen [--tage 14]
+      Offene Briefe, deren Frist in den nächsten Tagen abläuft oder schon
+      überfällig ist.
+  erledigt ID [--nein]
+      Markiert einen Brief als erledigt (mit --nein wieder als offen).
   zeigen ID
       Alle Angaben zu einem Brief, inklusive Volltext.
   herunterladen ID [--nach ORDNER]
@@ -125,6 +161,15 @@ const b64 = (u8) => Buffer.from(u8).toString('base64');
 const unb64 = (s) => new Uint8Array(Buffer.from(String(s), 'base64'));
 const neueId = () => randomBytes(16).toString('hex');
 const sha256hex = (u8) => createHash('sha256').update(u8).digest('hex');
+const sha256 = (u8) => createHash('sha256').update(u8).digest();
+const heute = (plusTage = 0) => new Date(Date.now() + plusTage * 864e5).toLocaleDateString('sv-SE');
+
+function geraetVon(ua = '') {
+  for (const [muster, name] of [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Macintosh/, 'Mac'], [/Windows/, 'Windows'], [/Linux/, 'Linux']]) {
+    if (muster.test(ua)) return name;
+  }
+  return 'Gerät';
+}
 
 class Fehler extends Error {
   constructor(status, text) { super(text); this.status = status; }
@@ -269,10 +314,20 @@ function seiteLaden() {
   return { html: Buffer.from(html), hash };
 }
 
-export async function serverErstellen({ daten, proxy = false, tls = null } = {}) {
+export async function serverErstellen({ daten, proxy = false, tls = null, feste = null } = {}) {
   const sp = speicher(daten);
   if (!sp.tresor()) throw new Error('Noch nicht eingerichtet. Zuerst: node briefarchiv.mjs einrichten');
   await sp.oeffnen();
+  {
+    const t = sp.tresor();
+    if (!t.prfSalz) {
+      t.prfSalz = b64(randomBytes(32));
+      t.passkeys ||= [];
+      await sp.tresorSpeichern(t);
+    }
+  }
+  const festeHerkunft = feste ? new URL(feste).origin : null;
+  const aufgaben = new Map();
   const seite = seiteLaden();
   const sitzungen = new Map();
   const fehlversuche = new Map();
@@ -322,42 +377,147 @@ export async function serverErstellen({ daten, proxy = false, tls = null } = {})
   function sitzungPruefen(req) {
     const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '');
     const s = m && sitzungen.get(m[1]);
-    if (!s || s.ende < Date.now() || (!s.einmal && !sp.tresor().zugaenge.some((z) => z.id === s.zugang))) {
+    const t = s && sp.tresor();
+    // Einmal-Sitzungen laufen einfach ab; alle anderen enden sofort, wenn ihr Zugang oder Passkey gelöscht wird.
+    const gilt = s && s.ende >= Date.now() && (s.einmal
+      || (s.passkey ? (t.passkeys || []).some((p) => p.id === s.passkey) : t.zugaenge.some((z) => z.id === s.zugang)));
+    if (!gilt) {
       if (m) sitzungen.delete(m[1]);
       throw new Fehler(401, 'Nicht angemeldet');
     }
-    return m[1];
+    return s;
   }
 
-  async function anmelden(req, res) {
+  function versuche(req) {
     const ip = adresse(req);
     const jetzt = Date.now();
     const liste = (fehlversuche.get(ip) || []).filter((t) => jetzt - t < 15 * 60 * 1000);
     if (liste.length >= 8) throw new Fehler(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
+    return {
+      jetzt,
+      gut: () => fehlversuche.delete(ip),
+      async schlecht(text) {
+        liste.push(jetzt);
+        fehlversuche.set(ip, liste);
+        await new Promise((r) => setTimeout(r, 400));
+        throw new Fehler(403, text);
+      },
+    };
+  }
+
+  function sitzungAnlegen(jetzt, angaben, dauer) {
+    for (const [k, s] of sitzungen) if (s.ende < jetzt) sitzungen.delete(k);
+    if (sitzungen.size > 500) sitzungen.clear();
+    const token = randomBytes(32).toString('base64url');
+    sitzungen.set(token, { token, ende: jetzt + dauer, ...angaben });
+    return token;
+  }
+
+  const vermerken = (name, art) => fsp.appendFile(
+    path.join(daten, 'protokoll.log'), `${new Date().toISOString()}\t${name}\t${art}\n`, { mode: 0o600 });
+
+  async function anmelden(req, res) {
+    const v = versuche(req);
     const { zugang, auth } = await jsonLesen(req);
     const t = sp.tresor();
     const z = t.zugaenge.find((x) => x.id === zugang && !abgelaufen(x) && !verbraucht.has(x.id));
     const soll = Buffer.from(z ? z.authHash : '00'.repeat(32), 'hex');
     const ist = Buffer.from(sha256hex(unb64(typeof auth === 'string' ? auth.slice(0, 100) : '')), 'hex');
-    if (!timingSafeEqual(soll, ist) || !z) {
-      liste.push(jetzt);
-      fehlversuche.set(ip, liste);
-      await new Promise((r) => setTimeout(r, 400));
-      throw new Fehler(403, 'Falsches Passwort');
-    }
-    fehlversuche.delete(ip);
-    for (const [k, s] of sitzungen) if (s.ende < jetzt) sitzungen.delete(k);
-    if (sitzungen.size > 500) sitzungen.clear();
-    const token = randomBytes(32).toString('base64url');
+    if (!timingSafeEqual(soll, ist) || !z) await v.schlecht('Falsches Passwort');
+    v.gut();
     if (z.einmal) {
       // Einmal-Passwort: sofort verbrauchen, bevor irgendetwas herausgegeben wird.
       verbraucht.add(z.id);
       t.zugaenge = t.zugaenge.filter((x) => x.id !== z.id && !abgelaufen(x));
       await sp.tresorSpeichern(t);
+      await vermerken(z.name, 'Einmal-Passwort');
     }
-    await fsp.appendFile(path.join(daten, 'protokoll.log'), `${new Date(jetzt).toISOString()}\t${z.name}\n`, { mode: 0o600 });
-    sitzungen.set(token, { ende: jetzt + (z.einmal ? EINMAL_SITZUNG_MS : SITZUNG_MS), zugang: z.id, einmal: z.einmal });
-    json(res, 200, { token, schluessel: z.schluessel, name: z.name });
+    const token = sitzungAnlegen(v.jetzt, { zugang: z.id, einmal: z.einmal, name: z.name }, z.einmal ? EINMAL_SITZUNG_MS : SITZUNG_MS);
+    json(res, 200, { token, schluessel: z.schluessel, name: z.name, passkeyMoeglich: !!z.einmal });
+  }
+
+  // ------------------------------------------------------------- Passkeys
+  // Der Server prüft nur die Unterschrift des Geräts (WebAuthn). Das Geheimnis, das den
+  // Archiv-Schlüssel auspackt (PRF), entsteht im Gerät und kommt hier nie an.
+
+  function aufgabeStellen(zweck, token = null) {
+    const jetzt = Date.now();
+    for (const [k, a] of aufgaben) if (a.ende < jetzt) aufgaben.delete(k);
+    if (aufgaben.size > 2000) aufgaben.clear();
+    const wert = randomBytes(32).toString('base64url');
+    aufgaben.set(wert, { zweck, token, ende: jetzt + 5 * 60 * 1000 });
+    return wert;
+  }
+
+  function clientDatenPruefen(req, kodiert, zweck) {
+    const roh = Buffer.from(String(kodiert || ''), 'base64');
+    let c;
+    try { c = JSON.parse(roh.toString('utf8')); } catch { throw new Fehler(400, 'Ungültige Passkey-Antwort'); }
+    const a = aufgaben.get(c.challenge);
+    aufgaben.delete(c.challenge);
+    if (c.type !== zweck || !a || a.zweck !== zweck || a.ende < Date.now()) {
+      throw new Fehler(403, 'Die Passkey-Anfrage ist abgelaufen. Bitte noch einmal versuchen.');
+    }
+    const erwartet = festeHerkunft || req.headers.origin;
+    if (typeof c.origin !== 'string' || c.origin !== erwartet || c.crossOrigin === true) {
+      throw new Fehler(403, 'Der Passkey gehört zu einer anderen Web-Adresse.');
+    }
+    return { roh, aufgabe: a, rpId: new URL(c.origin).hostname };
+  }
+
+  async function passkeyStart(req, res, s) {
+    if (!s.einmal || s.passkeyFertig) {
+      throw new Fehler(403, 'Ein neuer Passkey braucht eine frische Anmeldung mit Einmal-Passwort.');
+    }
+    json(res, 200, {
+      aufgabe: aufgabeStellen('webauthn.create', s.token), prfSalz: sp.tresor().prfSalz,
+      nutzer: { id: b64(randomBytes(16)), name: s.name },
+    });
+  }
+
+  async function passkeyFertig(req, res, s) {
+    const k = await jsonLesen(req);
+    const { aufgabe, rpId } = clientDatenPruefen(req, k.clientDaten, 'webauthn.create');
+    if (aufgabe.token !== s.token || !s.einmal || s.passkeyFertig) throw new Fehler(403, 'Nicht erlaubt');
+    if (typeof k.id !== 'string' || !/^[A-Za-z0-9_-]{16,1400}$/.test(k.id)) throw new Fehler(400, 'Ungültiger Passkey');
+    let art;
+    try { art = createPublicKey({ key: Buffer.from(String(k.oeffentlich), 'base64'), format: 'der', type: 'spki' }).asymmetricKeyType; } catch { art = null; }
+    if (art !== 'ec' && art !== 'rsa') throw new Fehler(400, 'Dieser Passkey-Typ wird nicht unterstützt.');
+    if (typeof k.schluessel !== 'string' || unb64(k.schluessel).length !== 60) throw new Fehler(400, 'Ungültiger Schlüssel');
+    const t = sp.tresor();
+    t.passkeys ||= [];
+    if (t.passkeys.length >= 100 || t.passkeys.some((p) => p.id === k.id)) throw new Fehler(409, 'Passkey kann nicht gespeichert werden.');
+    s.passkeyFertig = true;
+    t.passkeys.push({
+      id: k.id, name: s.name, geraet: geraetVon(req.headers['user-agent']), erstellt: new Date().toISOString(),
+      zuletzt: null, rpId, oeffentlich: k.oeffentlich, schluessel: k.schluessel,
+    });
+    await sp.tresorSpeichern(t);
+    await vermerken(s.name, 'Passkey eingerichtet');
+    json(res, 200, { ok: true });
+  }
+
+  async function passkeyAnmelden(req, res) {
+    const v = versuche(req);
+    const k = await jsonLesen(req);
+    const { roh, rpId } = clientDatenPruefen(req, k.clientDaten, 'webauthn.get');
+    const t = sp.tresor();
+    const pk = (t.passkeys || []).find((p) => p.id === k.id);
+    const auth = Buffer.from(String(k.authDaten || ''), 'base64');
+    let echt = false;
+    if (pk && pk.rpId === rpId && auth.length >= 37 && auth.subarray(0, 32).equals(sha256(pk.rpId)) && (auth[32] & 0x05) === 0x05) {
+      try {
+        const schluessel = createPublicKey({ key: Buffer.from(pk.oeffentlich, 'base64'), format: 'der', type: 'spki' });
+        echt = signaturPruefen('sha256', Buffer.concat([auth, sha256(roh)]), schluessel, Buffer.from(String(k.signatur || ''), 'base64'));
+      } catch { echt = false; }
+    }
+    if (!echt) await v.schlecht('Dieser Passkey ist hier nicht (mehr) gültig.');
+    v.gut();
+    pk.zuletzt = new Date().toISOString();
+    await sp.tresorSpeichern(t);
+    await vermerken(pk.name, 'Passkey');
+    const token = sitzungAnlegen(v.jetzt, { passkey: pk.id, name: pk.name }, SITZUNG_MS);
+    json(res, 200, { token, schluessel: pk.schluessel, name: pk.name });
   }
 
   async function dateiEmpfangen(req, id) {
@@ -422,12 +582,18 @@ export async function serverErstellen({ daten, proxy = false, tls = null } = {})
       return json(res, 200, { salz, iter: t.iter });
     }
     if (m === 'POST' && pfad === '/api/anmelden') return anmelden(req, res);
+    if (m === 'POST' && pfad === '/api/passkey/anfrage') {
+      return json(res, 200, { aufgabe: aufgabeStellen('webauthn.get'), prfSalz: sp.tresor().prfSalz });
+    }
+    if (m === 'POST' && pfad === '/api/passkey/anmelden') return passkeyAnmelden(req, res);
     if (!pfad.startsWith('/api/')) throw new Fehler(404, 'Nicht gefunden');
 
-    const token = sitzungPruefen(req);
+    const sitzung = sitzungPruefen(req);
+    if (m === 'POST' && pfad === '/api/passkey/start') return passkeyStart(req, res, sitzung);
+    if (m === 'POST' && pfad === '/api/passkey/fertig') return passkeyFertig(req, res, sitzung);
 
     if (m === 'POST' && pfad === '/api/abmelden') {
-      sitzungen.delete(token);
+      sitzungen.delete(sitzung.token);
       return json(res, 200, {});
     }
     if (m === 'GET' && pfad === '/api/briefe') return json(res, 200, [...sp.briefe.values()]);
@@ -484,7 +650,21 @@ async function zugaengeVerwalten(daten, befehl, argv) {
     : { id, name, art: 'dauerhaft (Agent)', erstellt });
   if (befehl === 'protokoll') {
     const zeilen = (await fsp.readFile(path.join(daten, 'protokoll.log'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
-    return zeilen.slice(-100).map((z) => ({ zeit: z.split('\t')[0], name: z.split('\t')[1] }));
+    return zeilen.slice(-100).map((z) => z.split('\t')).map(([zeit, name, art]) => ({ zeit, name, art: art || 'Einmal-Passwort' }));
+  }
+  if (befehl === 'passkeys' || befehl === 'passkey-loeschen') {
+    const alle = t.passkeys || [];
+    const kurzform = ({ id, name, geraet, erstellt, zuletzt }) => ({ id: id.slice(0, 10), name, geraet, erstellt, zuletztBenutzt: zuletzt });
+    if (befehl === 'passkeys') return alle.map(kurzform);
+    if (typeof wer !== 'string') throw new Error('Bitte die ID oder den Namen angeben.');
+    const treffer = alle.filter((p) => (wer.length >= 6 && p.id.startsWith(wer)) || p.name.toLowerCase() === wer.toLowerCase());
+    if (!treffer.length) throw new Error('Kein solcher Passkey.');
+    if (treffer.length > 1 && !opt.alle) {
+      throw new Error(`${treffer.length} Passkeys passen. Bitte die ID angeben (siehe "passkeys") oder --alle anhängen.`);
+    }
+    t.passkeys = alle.filter((p) => !treffer.includes(p));
+    await sp.tresorSpeichern(t);
+    return { ok: true, geloescht: treffer.map(kurzform) };
   }
   if (befehl === 'zugaenge') return t.zugaenge.filter((z) => !abgelaufen(z)).map(zeigen);
   if (typeof wer !== 'string') throw new Error('Bitte einen Namen angeben.');
@@ -616,6 +796,7 @@ async function werkzeug(befehl, argv) {
     if (befehl === 'liste') {
       let liste = await v.alle();
       if (opt.eingang) liste = liste.filter((b) => !b.kategorie);
+      if (opt.offen) liste = liste.filter((b) => !b.erledigt);
       if (typeof opt.kategorie === 'string') liste = liste.filter((b) => (b.kategorie || '').toLowerCase() === opt.kategorie.toLowerCase());
       if (typeof opt.suche === 'string') {
         const s = opt.suche.toLowerCase();
@@ -657,6 +838,20 @@ async function werkzeug(befehl, argv) {
       }
       return { ...kurz(brief), dateien };
     }
+    if (befehl === 'fristen') {
+      const bis = heute(Math.min(Math.max(Number(opt.tage) || 14, 0), 3650));
+      const tag = heute();
+      return (await v.alle())
+        .filter((b) => b.frist && !b.erledigt && b.frist <= bis)
+        .sort((x, y) => x.frist.localeCompare(y.frist))
+        .map((b) => ({ ...kurz(b), tageBisFrist: Math.round((Date.parse(b.frist) - Date.parse(tag)) / 864e5) }));
+    }
+    if (befehl === 'erledigt') {
+      const brief = await v.einer(frei[0]);
+      brief.erledigt = !opt.nein;
+      const r = await v.speichern(brief);
+      return { ok: true, ...kurz(brief), rev: r.rev, geaendert: r.geaendert };
+    }
     if (befehl === 'loeschen') {
       const brief = await v.einer(frei[0]);
       await v.loeschen(brief.id);
@@ -675,7 +870,7 @@ async function haupt() {
   const daten = path.resolve(process.env.BRIEFE_DATEN || 'briefarchiv-daten');
   if (befehl === 'hilfe' || befehl === '--help' || befehl === '-h') return console.log(HILFE);
   if (befehl === 'einrichten') return einrichten(daten, rest[0]);
-  if (['zugaenge', 'zugang-neu', 'zugang-sperren', 'protokoll'].includes(befehl)) {
+  if (['zugaenge', 'zugang-neu', 'zugang-sperren', 'protokoll', 'passkeys', 'passkey-loeschen'].includes(befehl)) {
     return console.log(JSON.stringify(await zugaengeVerwalten(daten, befehl, rest), null, 2));
   }
   if (befehl === 'start') {
@@ -684,7 +879,7 @@ async function haupt() {
     const tls = process.env.BRIEFE_TLS_CERT
       ? { cert: fs.readFileSync(process.env.BRIEFE_TLS_CERT), key: fs.readFileSync(process.env.BRIEFE_TLS_KEY) }
       : null;
-    const server = await serverErstellen({ daten, proxy: process.env.BRIEFE_PROXY === '1', tls });
+    const server = await serverErstellen({ daten, proxy: process.env.BRIEFE_PROXY === '1', tls, feste: process.env.BRIEFE_ADRESSE || null });
     server.listen(port, host, () => {
       console.log(`Briefarchiv läuft: ${tls ? 'https' : 'http'}://${host}:${port}`);
       if (!tls) console.log('Hinweis: Im Browser funktioniert die Seite nur über HTTPS (Tunnel/Proxy davor) oder lokal.');

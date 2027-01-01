@@ -87,6 +87,13 @@ label > input, label > select, label > textarea { margin-top: .25rem; color: var
 .marke { font-size: .78rem; border-radius: 999px; padding: .1rem .6rem; background: var(--akzent-hell); color: var(--akzent); white-space: nowrap; }
 .marke.neu { background: var(--tinte); color: var(--grund); }
 .marke.frist { background: var(--warn-hell); color: var(--warn); }
+.marke.erledigt { background: none; border: 1px solid var(--linie); color: var(--leise); }
+.zeile.fertig .wer, .zeile.fertig .was { color: var(--leise); font-weight: 400; }
+.kasten { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 14px; padding: 1rem; margin-bottom: 1.25rem; display: grid; gap: .7rem; }
+.kasten h2 { font-size: 1.1rem; }
+.kasten p { margin: 0; }
+.kasten .liste { border-radius: 10px; }
+.oder { text-align: center; font-size: .88rem; }
 .leer { text-align: center; padding: 3rem 1rem; color: var(--leise); }
 .leiste {
   position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 50; max-width: calc(100vw - 2rem);
@@ -140,6 +147,8 @@ const RUHE_MS = 15 * 60 * 1000;
 
 let token = null;
 let dek = null;
+let dekRoh = null; // nur nach Anmeldung mit Einmal-Passwort, bis der Passkey eingerichtet ist
+let passkeyAngebot = false;
 let letzteEingabe = Date.now();
 const briefe = new Map();
 const ansicht = { bereich: 'alle', kategorie: '', absender: '', jahr: '', suche: '' };
@@ -164,6 +173,9 @@ function b64(u8) {
   return btoa(s);
 }
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const unb64u = (s) => unb64(s.replace(/-/g, '+').replace(/_/g, '/'));
+const kannPasskey = () => window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
+const tageBis = (datum) => Math.round((Date.parse(datum) - Date.parse(heute())) / 864e5);
 const neueId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 const datumText = (s) => (/^\d{4}-\d{2}-\d{2}/.test(s || '') ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
 const sortierDatum = (b) => b.datum || (b.erstellt || '').slice(0, 10);
@@ -192,9 +204,9 @@ async function ableiten(passwort, salz, iter) {
   return { auth, kek };
 }
 
-async function versiegeln(daten, zweck) {
+async function versiegeln(daten, zweck, schluessel = dek) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(zweck) }, dek, daten));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(zweck) }, schluessel, daten));
   const aus = new Uint8Array(12 + ct.length);
   aus.set(iv); aus.set(ct, 12);
   return aus;
@@ -213,7 +225,7 @@ async function api(methode, pfad, inhalt, roh) {
   else if (inhalt !== undefined) { kopf['Content-Type'] = 'application/json'; body = JSON.stringify(inhalt); }
   const r = await fetch(pfad, { method: methode, headers: kopf, body, cache: 'no-store' });
   if (r.status === 401) {
-    sperren('Die Sitzung ist beendet. Für einen neuen Besuch bitte Falk um ein neues Passwort.');
+    sperren('Die Sitzung ist beendet. Bitte neu entsperren.');
     throw new Error('Nicht angemeldet');
   }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || `Fehler ${r.status}`);
@@ -233,8 +245,101 @@ async function entsperren(eingabe) {
   });
   const a = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(a.fehler || 'Anmeldung fehlgeschlagen');
-  dek = await crypto.subtle.importKey('raw', await oeffnen(kek, unb64(a.schluessel), 'schluessel'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const roh = await oeffnen(kek, unb64(a.schluessel), 'schluessel');
+  dek = await crypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['encrypt', 'decrypt']);
   token = a.token;
+  passkeyAngebot = !!a.passkeyMoeglich && kannPasskey();
+  dekRoh = passkeyAngebot ? roh : null;
+}
+
+// ------------------------------------------------------------------ Passkeys
+// Das Gerät gibt nach Face ID / Fingerabdruck ein Geheimnis heraus (WebAuthn-PRF).
+// Daraus entsteht der Schlüssel, der den Archiv-Schlüssel für genau diesen Passkey verpackt.
+async function passkeySchluessel(prf) {
+  const hk = await crypto.subtle.importKey('raw', prf, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: te.encode('briefarchiv/passkey') }, hk,
+    { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+const OHNE_PRF = 'Dieses Gerät kann Passkeys nicht zum Entschlüsseln benutzen. Bitte weiter Einmal-Passwörter von Falk verwenden.';
+
+function passkeyVergessen(id) {
+  // Sagt dem Gerät, dass es diesen Passkey wegräumen kann (wo der Browser das anbietet).
+  try { PublicKeyCredential.signalUnknownCredential?.({ rpId: location.hostname, credentialId: id })?.catch(() => {}); } catch { /* egal */ }
+}
+
+async function passkeyEinrichten() {
+  const faehig = await PublicKeyCredential.getClientCapabilities?.().catch(() => null);
+  if (faehig && faehig['extension:prf'] === false) throw new Error(OHNE_PRF);
+  const a = await api('POST', '/api/passkey/start', {});
+  const salz = unb64(a.prfSalz);
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      rp: { name: 'Briefarchiv' },
+      user: { id: unb64(a.nutzer.id), name: a.nutzer.name, displayName: a.nutzer.name },
+      challenge: unb64u(a.aufgabe),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      attestation: 'none',
+      extensions: { prf: { eval: { first: salz } } },
+    },
+  });
+  const erw = cred.getClientExtensionResults().prf;
+  const oeffentlich = cred.response.getPublicKey?.();
+  if (!erw || !erw.enabled || !oeffentlich) {
+    passkeyVergessen(cred.id);
+    throw new Error(OHNE_PRF);
+  }
+  let prf = erw.results && erw.results.first;
+  if (!prf) {
+    // Manche Geräte geben das Geheimnis erst bei der ersten Benutzung heraus: einmal kurz bestätigen.
+    const zweite = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)), userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: cred.rawId }], extensions: { prf: { eval: { first: salz } } },
+      },
+    });
+    prf = zweite.getClientExtensionResults().prf?.results?.first;
+    if (!prf) {
+      passkeyVergessen(cred.id);
+      throw new Error(OHNE_PRF);
+    }
+  }
+  const verpackt = await versiegeln(dekRoh, 'passkey:' + cred.id, await passkeySchluessel(prf));
+  await api('POST', '/api/passkey/fertig', {
+    id: cred.id, clientDaten: b64(new Uint8Array(cred.response.clientDataJSON)),
+    oeffentlich: b64(new Uint8Array(oeffentlich)), schluessel: b64(verpackt),
+  });
+  dekRoh = null;
+  passkeyAngebot = false;
+}
+
+async function passkeyAnmelden() {
+  const a = await (await fetch('/api/passkey/anfrage', { method: 'POST', cache: 'no-store' })).json();
+  const cred = await navigator.credentials.get({
+    publicKey: {
+      challenge: unb64u(a.aufgabe), userVerification: 'required',
+      extensions: { prf: { eval: { first: unb64(a.prfSalz) } } },
+    },
+  });
+  const prf = cred.getClientExtensionResults().prf?.results?.first;
+  if (!prf) throw new Error(OHNE_PRF);
+  const r = await fetch('/api/passkey/anmelden', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: cred.id, clientDaten: b64(new Uint8Array(cred.response.clientDataJSON)),
+      authDaten: b64(new Uint8Array(cred.response.authenticatorData)), signatur: b64(new Uint8Array(cred.response.signature)),
+    }),
+  });
+  const antwort = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 403) passkeyVergessen(cred.id);
+    throw new Error(antwort.fehler || 'Anmeldung fehlgeschlagen');
+  }
+  const roh = await oeffnen(await passkeySchluessel(prf), unb64(antwort.schluessel), 'passkey:' + cred.id);
+  dek = await crypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  token = antwort.token;
 }
 
 async function allesLaden() {
@@ -270,6 +375,8 @@ function sperren(hinweis) {
   if (token) fetch('/api/abmelden', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
   token = null;
   dek = null;
+  dekRoh = null;
+  passkeyAngebot = false;
   briefe.clear();
   document.querySelectorAll('dialog').forEach((d) => d.close());
   anmeldungZeigen(hinweis);
@@ -277,41 +384,50 @@ function sperren(hinweis) {
 
 // ----------------------------------------------------------------- Anmeldung
 function anmeldungZeigen(hinweis) {
-  const feld = h('input', { type: 'password', autocomplete: 'off', required: true, 'aria-label': 'Passwort' });
-  const knopf = h('button', { class: 'haupt', type: 'submit' }, 'Entsperren');
+  const feld = h('input', { type: 'password', autocomplete: 'off', required: true, 'aria-label': 'Einmal-Passwort' });
+  const knopf = h('button', { type: 'submit' }, 'Mit Einmal-Passwort entsperren');
+  const passkeyKnopf = h('button', { class: 'haupt', type: 'button' }, 'Mit Face ID / Fingerabdruck entsperren');
   const status = h('p', { class: 'leise', role: 'status' }, hinweis || '');
   const sicher = window.isSecureContext && crypto.subtle;
+
+  async function versuchen(anmelden, warteText) {
+    knopf.disabled = passkeyKnopf.disabled = true;
+    status.className = 'leise';
+    status.textContent = warteText;
+    try {
+      await anmelden();
+      feld.value = '';
+      await allesLaden();
+      letzteEingabe = Date.now();
+      archivZeigen();
+    } catch (e) {
+      token = null; dek = null; dekRoh = null;
+      status.className = 'fehler';
+      if (e.name === 'NotAllowedError') status.textContent = 'Abgebrochen – oder auf diesem Gerät ist noch kein Passkey eingerichtet.';
+      else if (e.name === 'OperationError' || e.message === 'Falsches Passwort') status.textContent = 'Dieses Passwort gilt nicht (falsch, schon benutzt oder abgelaufen).';
+      else status.textContent = e.message;
+      knopf.disabled = passkeyKnopf.disabled = false;
+    }
+  }
+  passkeyKnopf.addEventListener('click', () => versuchen(passkeyAnmelden, 'Warte auf Face ID / Fingerabdruck …'));
+
   const form = h('form', {
-    onsubmit: async (ev) => {
+    onsubmit: (ev) => {
       ev.preventDefault();
-      knopf.disabled = true;
-      status.className = 'leise';
-      status.textContent = 'Schlüssel wird berechnet …';
-      try {
-        await entsperren(feld.value);
-        feld.value = '';
-        await allesLaden();
-        letzteEingabe = Date.now();
-        archivZeigen();
-      } catch (e) {
-        token = null; dek = null;
-        status.className = 'fehler';
-        status.textContent = e.name === 'OperationError' || e.message === 'Falsches Passwort'
-          ? 'Dieses Passwort gilt nicht (falsch, schon benutzt oder abgelaufen).' : e.message;
-        knopf.disabled = false;
-        feld.select();
-      }
+      versuchen(() => entsperren(feld.value), 'Schlüssel wird berechnet …');
     },
   },
   h('div', { class: 'siegel' }, schlossBild()),
   h('h1', null, 'Briefarchiv'),
-  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor. Hinein kommst du nur mit einem Einmal-Passwort von Falk.'),
-  sicher ? h('label', null, 'Einmal-Passwort', feld) : h('p', { class: 'fehler' }, 'Diese Seite funktioniert nur über eine sichere Verbindung (https://).'),
+  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor und werden nur auf diesem Gerät entschlüsselt.'),
+  !sicher && h('p', { class: 'fehler' }, 'Diese Seite funktioniert nur über eine sichere Verbindung (https://).'),
+  sicher && kannPasskey() && passkeyKnopf,
+  sicher && kannPasskey() && h('p', { class: 'leise oder' }, 'oder'),
+  sicher && h('label', null, 'Einmal-Passwort von Falk', feld),
   sicher && knopf,
   status,
-  h('p', { class: 'leise klein-text' }, 'Jedes Passwort gilt nur für eine einzige Anmeldung. Schreib Falk an, er schickt dir für jeden Besuch ein neues.'));
+  h('p', { class: 'leise klein-text' }, 'Beim ersten Mal auf einem Gerät: Falk um ein Einmal-Passwort bitten und danach Face ID einrichten. Ab dann reicht Face ID.'));
   app.replaceChildren(h('div', { class: 'tor' }, form));
-  if (sicher) feld.focus();
 }
 
 function schlossBild() {
@@ -339,8 +455,55 @@ function archivZeigen() {
       suche,
       h('button', { class: 'haupt', onclick: hinzufuegenDialog }, '+ Brief'),
       h('button', { onclick: () => sperren('Gesperrt.') }, 'Sperren')),
-    h('main', { class: 'inhalt' }, h('div', { class: 'filter', id: 'filter' }), h('div', { id: 'liste' })));
+    h('main', { class: 'inhalt' },
+      passkeyAngebot && passkeyHinweis(),
+      h('section', { id: 'fristen', 'aria-label': 'Fristen der nächsten 14 Tage' }),
+      h('div', { class: 'filter', id: 'filter' }), h('div', { id: 'liste' })));
   listeZeichnen();
+}
+
+function passkeyHinweis() {
+  const status = h('span', { class: 'status', role: 'status' });
+  const knopf = h('button', {
+    class: 'haupt',
+    onclick: async () => {
+      knopf.disabled = true;
+      status.className = 'status';
+      status.textContent = 'Bitte am Gerät bestätigen …';
+      try {
+        await passkeyEinrichten();
+        kasten.replaceChildren(h('p', null, 'Fertig. Ab jetzt reicht auf diesem Gerät Face ID bzw. dein Fingerabdruck.'));
+      } catch (e) {
+        status.className = 'status fehler';
+        status.textContent = e.name === 'NotAllowedError' ? 'Abgebrochen.' : e.message;
+        knopf.disabled = false;
+      }
+    },
+  }, 'Face ID / Fingerabdruck einrichten');
+  const kasten = h('section', { class: 'kasten' },
+    h('h2', null, 'Nächstes Mal ohne Passwort?'),
+    h('p', null, 'Richte jetzt auf diesem Gerät einen Passkey ein. Danach kommst du hier mit Face ID oder Fingerabdruck hinein, ohne Falk zu fragen.'),
+    h('div', { class: 'knoepfe' }, status, h('button', { onclick: () => kasten.remove() }, 'Später'), knopf));
+  return kasten;
+}
+
+function fristenZeichnen(alle) {
+  const ziel = document.getElementById('fristen');
+  const grenze = new Date(Date.now() + 14 * 864e5).toLocaleDateString('sv-SE');
+  const bald = alle.filter((b) => fristOffen(b) && b.frist <= grenze).sort((a, b) => a.frist.localeCompare(b.frist));
+  const wann = (t) => (t < 0 ? `überfällig seit ${-t} ${t === -1 ? 'Tag' : 'Tagen'}` : t === 0 ? 'heute' : t === 1 ? 'morgen' : `in ${t} Tagen`);
+  ziel.replaceChildren(h('div', { class: 'kasten' },
+    h('h2', null, 'Fristen der nächsten 14 Tage'),
+    bald.length
+      ? h('ul', { class: 'liste' }, bald.map((b) => {
+        const t = tageBis(b.frist);
+        return h('li', null, h('button', { class: 'zeile', onclick: () => briefDialog(b.id) },
+          h('span', { class: 'wer' }, b.absender || 'Noch nicht einsortiert'),
+          h('span', { class: 'wann' }, datumText(b.frist)),
+          h('span', { class: 'was' }, b.betreff || b.zusammenfassung || ''),
+          h('span', { class: 'marken' }, h('span', { class: t <= 3 ? 'marke frist' : 'marke' }, wann(t)))));
+      }))
+      : h('p', { class: 'leise' }, 'Keine offenen Fristen in den nächsten 14 Tagen.')));
 }
 
 function werte(feld) {
@@ -354,6 +517,7 @@ function listeZeichnen() {
   const filter = document.getElementById('filter');
   const liste = document.getElementById('liste');
   if (!filter) return;
+  fristenZeichnen(alle);
 
   const chip = (name, text, anzahl) => h('button', {
     class: 'chip', 'aria-pressed': String(ansicht.bereich === name),
@@ -367,6 +531,7 @@ function listeZeichnen() {
   filter.replaceChildren(
     chip('alle', 'Alle', alle.length),
     chip('eingang', 'Eingang', alle.filter((b) => !b.kategorie).length),
+    chip('offen', 'Offen', alle.filter((b) => !b.erledigt).length),
     chip('fristen', 'Fristen', alle.filter(fristOffen).length),
     wahl('kategorie', 'Alle Kategorien', werte('kategorie')),
     wahl('absender', 'Alle Absender', werte('absender')),
@@ -375,6 +540,7 @@ function listeZeichnen() {
   const s = ansicht.suche.trim().toLowerCase();
   let treffer = alle.filter((b) =>
     (ansicht.bereich !== 'eingang' || !b.kategorie) &&
+    (ansicht.bereich !== 'offen' || !b.erledigt) &&
     (ansicht.bereich !== 'fristen' || fristOffen(b)) &&
     (!ansicht.kategorie || b.kategorie === ansicht.kategorie) &&
     (!ansicht.absender || b.absender === ansicht.absender) &&
@@ -407,12 +573,13 @@ function listeZeichnen() {
 
 function zeile(b) {
   const bald = fristOffen(b) && b.frist <= new Date(Date.now() + 14 * 864e5).toLocaleDateString('sv-SE');
-  return h('button', { class: 'zeile', onclick: () => briefDialog(b.id) },
+  return h('button', { class: b.erledigt ? 'zeile fertig' : 'zeile', onclick: () => briefDialog(b.id) },
     h('span', { class: 'wer' }, b.absender || 'Noch nicht einsortiert'),
     h('span', { class: 'wann' }, datumText(sortierDatum(b))),
     h('span', { class: 'was' }, b.betreff || b.zusammenfassung || (b.dateien[0]?.name ?? '')),
     h('span', { class: 'marken' },
       b.kategorie ? h('span', { class: 'marke' }, b.kategorie) : h('span', { class: 'marke neu' }, 'Eingang'),
+      b.erledigt && h('span', { class: 'marke erledigt' }, '✓ Erledigt'),
       fristOffen(b) && h('span', { class: bald ? 'marke frist' : 'marke' }, 'Frist ' + datumText(b.frist)),
       b.dateien.length > 1 && h('span', { class: 'marke' }, b.dateien.length + ' Seiten')));
 }
@@ -599,7 +766,7 @@ for (const ereignis of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
   addEventListener(ereignis, () => { letzteEingabe = Date.now(); }, { passive: true, capture: true });
 }
 setInterval(() => {
-  if (token && Date.now() - letzteEingabe > RUHE_MS) sperren('Nach 15 Minuten ohne Eingabe automatisch gesperrt. Für einen neuen Besuch bitte Falk um ein neues Passwort.');
+  if (token && Date.now() - letzteEingabe > RUHE_MS) sperren('Nach 15 Minuten ohne Eingabe automatisch gesperrt.');
 }, 15000);
 anmeldungZeigen();
 </script>
