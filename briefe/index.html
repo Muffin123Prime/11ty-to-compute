@@ -213,7 +213,7 @@ async function api(methode, pfad, inhalt, roh) {
   else if (inhalt !== undefined) { kopf['Content-Type'] = 'application/json'; body = JSON.stringify(inhalt); }
   const r = await fetch(pfad, { method: methode, headers: kopf, body, cache: 'no-store' });
   if (r.status === 401) {
-    sperren('Die Sitzung ist abgelaufen. Bitte neu entsperren.');
+    sperren('Die Sitzung ist beendet. Für einen neuen Besuch bitte Falk um ein neues Passwort.');
     throw new Error('Nicht angemeldet');
   }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || `Fehler ${r.status}`);
@@ -277,7 +277,7 @@ function sperren(hinweis) {
 
 // ----------------------------------------------------------------- Anmeldung
 function anmeldungZeigen(hinweis) {
-  const feld = h('input', { type: 'password', autocomplete: 'current-password', required: true, 'aria-label': 'Passwort' });
+  const feld = h('input', { type: 'password', autocomplete: 'off', required: true, 'aria-label': 'Passwort' });
   const knopf = h('button', { class: 'haupt', type: 'submit' }, 'Entsperren');
   const status = h('p', { class: 'leise', role: 'status' }, hinweis || '');
   const sicher = window.isSecureContext && crypto.subtle;
@@ -296,7 +296,8 @@ function anmeldungZeigen(hinweis) {
       } catch (e) {
         token = null; dek = null;
         status.className = 'fehler';
-        status.textContent = e.name === 'OperationError' ? 'Falsches Passwort' : e.message;
+        status.textContent = e.name === 'OperationError' || e.message === 'Falsches Passwort'
+          ? 'Dieses Passwort gilt nicht (falsch, schon benutzt oder abgelaufen).' : e.message;
         knopf.disabled = false;
         feld.select();
       }
@@ -304,11 +305,11 @@ function anmeldungZeigen(hinweis) {
   },
   h('div', { class: 'siegel' }, schlossBild()),
   h('h1', null, 'Briefarchiv'),
-  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor. Dein persönliches Passwort entschlüsselt sie nur auf diesem Gerät.'),
-  sicher ? h('label', null, 'Passwort', feld) : h('p', { class: 'fehler' }, 'Diese Seite funktioniert nur über eine sichere Verbindung (https://).'),
+  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor. Hinein kommst du nur mit einem Einmal-Passwort von Falk.'),
+  sicher ? h('label', null, 'Einmal-Passwort', feld) : h('p', { class: 'fehler' }, 'Diese Seite funktioniert nur über eine sichere Verbindung (https://).'),
   sicher && knopf,
   status,
-  h('p', { class: 'leise klein-text' }, 'Noch kein Passwort? Schreib Falk einmal an – er gibt dir dein eigenes.'));
+  h('p', { class: 'leise klein-text' }, 'Jedes Passwort gilt nur für eine einzige Anmeldung. Schreib Falk an, er schickt dir für jeden Besuch ein neues.'));
   app.replaceChildren(h('div', { class: 'tor' }, form));
   if (sicher) feld.focus();
 }
@@ -598,7 +599,7 @@ for (const ereignis of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
   addEventListener(ereignis, () => { letzteEingabe = Date.now(); }, { passive: true, capture: true });
 }
 setInterval(() => {
-  if (token && Date.now() - letzteEingabe > RUHE_MS) sperren('Nach 15 Minuten ohne Eingabe automatisch gesperrt.');
+  if (token && Date.now() - letzteEingabe > RUHE_MS) sperren('Nach 15 Minuten ohne Eingabe automatisch gesperrt. Für einen neuen Besuch bitte Falk um ein neues Passwort.');
 }, 15000);
 anmeldungZeigen();
 </script>

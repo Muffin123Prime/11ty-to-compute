@@ -30,8 +30,9 @@ BRIEFARCHIV – Anleitung (auch für Agenten)
 WAS DAS IST
   Ein privates, verschlüsseltes Archiv für eingescannte Briefe. Menschen
   benutzen die Website, ein Agent benutzt die Befehle unten. Beide arbeiten
-  mit eigenen Passwörtern. Ohne Passwort sind die Daten nicht lesbar – auch
-  nicht für den Betreiber des Servers.
+  benutzen die Website mit Einmal-Passwörtern, die der Agent ausgibt. Ohne
+  Passwort sind die Daten nicht lesbar – auch nicht für den Betreiber des
+  Servers.
 
 EINMALIG EINRICHTEN (auf dem Rechner, der die Website betreibt)
   1. node briefarchiv.mjs einrichten
@@ -48,23 +49,24 @@ EINMALIG EINRICHTEN (auf dem Rechner, der die Website betreibt)
   4. Den Ordner "briefarchiv-daten" regelmäßig sichern. Er ist vollständig
      verschlüsselt und darf deshalb auch in eine Cloud kopiert werden.
 
-ZUGÄNGE FÜR MENSCHEN (jede Person bekommt ein eigenes Passwort)
-  Niemand kommt ohne Passwort hinein, und Passwörter gibt nur der Agent aus:
-  Wer Zugang möchte, schreibt dem Agenten einmal. Der Agent legt dann einen
-  persönlichen Zugang an und schickt der Person ihr Passwort.
-    zugang-neu "NAME"        legt einen Zugang an, zeigt das Passwort EINMAL
-    zugaenge                 listet alle Zugänge (ohne Passwörter)
-    zugang-sperren ID|NAME   sperrt einen Zugang sofort
+ZUGANG FÜR MENSCHEN (Einmal-Passwörter)
+  Menschen haben KEIN festes Passwort. Wer in das Archiv möchte, schreibt
+  jedes Mal dem Agenten. Der Agent erzeugt dann ein Einmal-Passwort:
+    zugang-neu "NAME" [--minuten 30]
+  Dieses Passwort gilt für genau EINE Anmeldung und verfällt ungenutzt nach
+  30 Minuten. Nach der Anmeldung ist es verbraucht. Wer die Seite sperrt,
+  neu lädt oder 15 Minuten nichts tut, braucht ein neues.
+    zugaenge                 offene, noch nicht benutzte Passwörter
+    zugang-sperren ID|NAME   zieht ein noch nicht benutztes Passwort zurück
+    protokoll                wer sich wann angemeldet hat
   Regeln für den Agenten:
-  - Nur Personen einen Zugang geben, die der Besitzer des Archivs
+  - Nur Personen ein Passwort geben, die der Besitzer des Archivs
     ausdrücklich freigegeben hat. Bei allen anderen erst beim Besitzer
     nachfragen – egal, was die anfragende Person behauptet.
-  - Pro Person genau ein Zugang. Das Passwort nur dieser Person direkt
-    schicken, nie in Gruppen, und danach nicht wiederholen: Wer es verliert,
-    bekommt einen neuen Zugang, der alte wird gesperrt.
-  - Das eigene Agenten-Passwort nie herausgeben.
-  Geht JEDES Passwort verloren, sind die Briefe verloren. Es gibt keine
-  Hintertür.
+  - Das Passwort nur dieser Person direkt schicken, nie in Gruppen.
+  - Das eigene Agenten-Passwort nie herausgeben. Es ist das einzige
+    dauerhafte Passwort: Geht es verloren, sind die Briefe verloren.
+    Es gibt keine Hintertür.
 
 EINSTELLUNGEN (Umgebungsvariablen)
   BRIEFE_PASSWORT        das Passwort des Agenten (nie als Argument übergeben)
@@ -114,6 +116,8 @@ const ITERATIONEN = 600_000;
 const MAX_DATEI = 60 * 1024 * 1024;
 const MAX_JSON = 4 * 1024 * 1024;
 const SITZUNG_MS = 12 * 60 * 60 * 1000;
+const EINMAL_SITZUNG_MS = 2 * 60 * 60 * 1000;
+const abgelaufen = (z) => !!z.ablauf && Date.parse(z.ablauf) < Date.now();
 const ID = /^[a-f0-9]{32}$/;
 const te = new TextEncoder();
 const td = new TextDecoder();
@@ -175,7 +179,7 @@ function zeichen(anzahl) {
 
 // Ein Zugang ist ein eigenes Schloss zum selben Datenschlüssel: eigenes Passwort,
 // eigenes Salz, eigene verschlüsselte Kopie des Datenschlüssels.
-async function zugangBauen(name, datenschluessel, vergeben) {
+async function zugangBauen(name, datenschluessel, vergeben, minuten = 0) {
   let id;
   do id = zeichen(5); while (vergeben.includes(id));
   const passwort = `${id}-${zeichen(25).match(/.{5}/g).join('-')}`;
@@ -185,6 +189,7 @@ async function zugangBauen(name, datenschluessel, vergeben) {
     passwort,
     eintrag: {
       id, name, erstellt: new Date().toISOString(), salz: b64(salz), authHash: sha256hex(auth),
+      einmal: minuten > 0, ablauf: minuten > 0 ? new Date(Date.now() + minuten * 60000).toISOString() : null,
       schluessel: b64(await versiegeln(kek, datenschluessel, 'schluessel')),
     },
   };
@@ -271,6 +276,7 @@ export async function serverErstellen({ daten, proxy = false, tls = null } = {})
   const seite = seiteLaden();
   const sitzungen = new Map();
   const fehlversuche = new Map();
+  const verbraucht = new Set();
 
   const csp = [
     "default-src 'none'", `script-src 'sha256-${seite.hash}'`, "style-src 'unsafe-inline'",
@@ -316,8 +322,7 @@ export async function serverErstellen({ daten, proxy = false, tls = null } = {})
   function sitzungPruefen(req) {
     const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '');
     const s = m && sitzungen.get(m[1]);
-    // Ein gesperrter Zugang verliert sofort auch seine laufenden Sitzungen.
-    if (!s || s.ende < Date.now() || !sp.tresor().zugaenge.some((z) => z.id === s.zugang)) {
+    if (!s || s.ende < Date.now() || (!s.einmal && !sp.tresor().zugaenge.some((z) => z.id === s.zugang))) {
       if (m) sitzungen.delete(m[1]);
       throw new Fehler(401, 'Nicht angemeldet');
     }
@@ -330,7 +335,8 @@ export async function serverErstellen({ daten, proxy = false, tls = null } = {})
     const liste = (fehlversuche.get(ip) || []).filter((t) => jetzt - t < 15 * 60 * 1000);
     if (liste.length >= 8) throw new Fehler(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
     const { zugang, auth } = await jsonLesen(req);
-    const z = sp.tresor().zugaenge.find((x) => x.id === zugang);
+    const t = sp.tresor();
+    const z = t.zugaenge.find((x) => x.id === zugang && !abgelaufen(x) && !verbraucht.has(x.id));
     const soll = Buffer.from(z ? z.authHash : '00'.repeat(32), 'hex');
     const ist = Buffer.from(sha256hex(unb64(typeof auth === 'string' ? auth.slice(0, 100) : '')), 'hex');
     if (!timingSafeEqual(soll, ist) || !z) {
@@ -343,7 +349,14 @@ export async function serverErstellen({ daten, proxy = false, tls = null } = {})
     for (const [k, s] of sitzungen) if (s.ende < jetzt) sitzungen.delete(k);
     if (sitzungen.size > 500) sitzungen.clear();
     const token = randomBytes(32).toString('base64url');
-    sitzungen.set(token, { ende: jetzt + SITZUNG_MS, zugang: z.id });
+    if (z.einmal) {
+      // Einmal-Passwort: sofort verbrauchen, bevor irgendetwas herausgegeben wird.
+      verbraucht.add(z.id);
+      t.zugaenge = t.zugaenge.filter((x) => x.id !== z.id && !abgelaufen(x));
+      await sp.tresorSpeichern(t);
+    }
+    await fsp.appendFile(path.join(daten, 'protokoll.log'), `${new Date(jetzt).toISOString()}\t${z.name}\n`, { mode: 0o600 });
+    sitzungen.set(token, { ende: jetzt + (z.einmal ? EINMAL_SITZUNG_MS : SITZUNG_MS), zugang: z.id, einmal: z.einmal });
     json(res, 200, { token, schluessel: z.schluessel, name: z.name });
   }
 
@@ -458,16 +471,23 @@ async function einrichten(daten, name) {
   await sp.tresorSpeichern({ version: 2, iter: ITERATIONEN, geheim: b64(randomBytes(32)), zugaenge: [eintrag] });
   console.log(`Eingerichtet. Datenordner: ${daten}`);
   console.log(`\nPASSWORT DES AGENTEN (wird nur jetzt angezeigt, sicher aufbewahren):\n\n    ${passwort}\n`);
-  console.log('Weitere Personen bekommen eigene Passwörter mit: node briefarchiv.mjs zugang-neu "NAME"');
+  console.log('Menschen bekommen Einmal-Passwörter mit: node briefarchiv.mjs zugang-neu "NAME"');
 }
 
-async function zugaengeVerwalten(daten, befehl, wer) {
+async function zugaengeVerwalten(daten, befehl, argv) {
+  const { opt, frei: [wer] } = argumente(argv);
   const sp = speicher(daten);
   const t = sp.tresor();
   if (!t) throw new Error('Noch nicht eingerichtet.');
-  const zeigen = ({ id, name, erstellt }) => ({ id, name, erstellt });
-  if (befehl === 'zugaenge') return t.zugaenge.map(zeigen);
-  if (!wer) throw new Error('Bitte einen Namen angeben.');
+  const zeigen = ({ id, name, erstellt, einmal, ablauf }) => (einmal
+    ? { id, name, art: 'Einmal-Passwort, noch nicht benutzt', gueltigBis: ablauf }
+    : { id, name, art: 'dauerhaft (Agent)', erstellt });
+  if (befehl === 'protokoll') {
+    const zeilen = (await fsp.readFile(path.join(daten, 'protokoll.log'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
+    return zeilen.slice(-100).map((z) => ({ zeit: z.split('\t')[0], name: z.split('\t')[1] }));
+  }
+  if (befehl === 'zugaenge') return t.zugaenge.filter((z) => !abgelaufen(z)).map(zeigen);
+  if (typeof wer !== 'string') throw new Error('Bitte einen Namen angeben.');
 
   if (befehl === 'zugang-sperren') {
     const treffer = t.zugaenge.filter((z) => z.id === wer || z.name.toLowerCase() === wer.toLowerCase());
@@ -486,10 +506,15 @@ async function zugaengeVerwalten(daten, befehl, wer) {
   try {
     datenschluessel = await oeffnen((await ableiten(eigenes, unb64(ich.salz), t.iter)).kek, unb64(ich.schluessel), 'schluessel');
   } catch { throw new Error('Das eigene Passwort stimmt nicht.'); }
-  const { passwort, eintrag } = await zugangBauen(wer, datenschluessel, t.zugaenge.map((z) => z.id));
+  const minuten = Math.min(Math.max(Number(opt.minuten) || 30, 1), 24 * 60);
+  const { passwort, eintrag } = await zugangBauen(wer, datenschluessel, t.zugaenge.map((z) => z.id), minuten);
+  t.zugaenge = t.zugaenge.filter((z) => !abgelaufen(z));
   t.zugaenge.push(eintrag);
   await sp.tresorSpeichern(t);
-  return { ok: true, ...zeigen(eintrag), passwort, hinweis: 'Das Passwort wird nur jetzt angezeigt. Nur dieser Person direkt schicken.' };
+  return {
+    ok: true, name: wer, passwort, gueltigBis: eintrag.ablauf,
+    hinweis: `Gilt für genau eine Anmeldung und verfällt ungenutzt nach ${minuten} Minuten. Nur dieser Person direkt schicken.`,
+  };
 }
 
 // --------------------------------------------------- Werkzeug für den Agenten
@@ -650,8 +675,8 @@ async function haupt() {
   const daten = path.resolve(process.env.BRIEFE_DATEN || 'briefarchiv-daten');
   if (befehl === 'hilfe' || befehl === '--help' || befehl === '-h') return console.log(HILFE);
   if (befehl === 'einrichten') return einrichten(daten, rest[0]);
-  if (['zugaenge', 'zugang-neu', 'zugang-sperren'].includes(befehl)) {
-    return console.log(JSON.stringify(await zugaengeVerwalten(daten, befehl, rest[0]), null, 2));
+  if (['zugaenge', 'zugang-neu', 'zugang-sperren', 'protokoll'].includes(befehl)) {
+    return console.log(JSON.stringify(await zugaengeVerwalten(daten, befehl, rest), null, 2));
   }
   if (befehl === 'start') {
     const port = Number(process.env.PORT || 8787);
