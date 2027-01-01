@@ -67,6 +67,7 @@ im Hintergrund starten und nicht abbrechen.
 | `image` | `src`, `caption`, `credit` | Bild mit langsamem Zoom, `credit` ist der Bildnachweis |
 | `post` | `heading`, `platform`, `handle`, `text`, `stats` | was im Netz rumging, als Karte in eigenen Worten |
 | `clip` | `src`, `start`, `end`, `audio_on` | Ausschnitt aus echtem Videomaterial |
+| `globe` | `ort`, `text`, `kicker` | große Weltkugel dreht sich zum Ort, das Land wird babyblau, eine Nadel fällt |
 | `outro` | `text`, `sub`, `button` | Schluss mit Abo-Knopf |
 
 Jede Szene versteht außerdem: `source` (Quelle der Tatsache, steht klein unten links),
@@ -74,11 +75,38 @@ Jede Szene versteht außerdem: `source` (Quelle der Tatsache, steht klein unten 
 erzwingen), `captions: false`, `sfx: false` oder `sfx: "ding"`, `audio` (fertige Sprachdatei statt
 `say` vertonen).
 
-Für das ganze Video: `style` (`schlicht` ist Standard: dunkel, ruhig, eine Akzentfarbe, weiche
-Überblendungen, leise Effekte; `bunt` ist die laute Fassung mit Farbverläufen), `music`
+Für das ganze Video: `style` (`hell` ist Standard: weißer Grund, Schwarz,
+Akzente in Babyblau, Weltkugel, Maskottchen; `dunkel` und `bunt` sind die älteren Fassungen), `music`
 (`ambient`, `chill`, `drive`, `none`), `music_volume` (Standard 0.22), `sfx: false`,
 `captions: false`, `theme` (`accent`, `accent2`, `bg`, `bg2`). Stil, Farbe und Musik stehen in
 `youtube/kanal.json` und gehören in jedes Storyboard.
+
+## Weltkugel: wo ist es passiert
+
+Jede Meldung, die an einem Ort spielt, beginnt mit einer `globe`-Szene. Die Szenen danach bekommen
+dasselbe `ort`: dann bleibt oben rechts eine kleine Kugel mit dem Ortsnamen stehen. Zwischen zwei
+Orten dreht sich die Kugel vom alten zum neuen weiter.
+
+```json
+"orte": {"berlin": {"name": "Berlin", "lat": 52.52, "lon": 13.40, "land": "Deutschland"}},
+"scenes": [{"type": "globe", "ort": "berlin", "text": "Hier ist es passiert", "say": "..."},
+           {"type": "bullets", "ort": "berlin", "heading": "...", "items": ["..."], "say": "..."}]
+```
+
+Für ein ganzes Land reicht der Name: `"ort": "Japan"`. Die Namen stehen in `karte/laender.json`.
+Koordinaten von Städten nachschlagen, nicht raten. Ohne festen Ort (Gaming, Musik) kein `ort`.
+Auch `thumbnail` versteht `ort`.
+
+## Maskottchen
+
+Die blaue Figur gehört fest zum Kanal (`figur.js`, nach der Vorlage des Kanalinhabers). Sie winkt
+bei Titel und Schluss, zeigt sonst auf den Inhalt, tippt bei neuen Punkten nach und nickt beim
+Sprechen. Form und Farbe nicht ändern. `"maskottchen": false` schaltet sie ab, zum Beispiel bei
+Meldungen über Tote oder Krieg, wo ein winkendes Männchen fehl am Platz ist.
+
+## Vor dem Rendern ansehen
+
+`python3 studio.py build storyboard.json -o out --bilder` macht in Sekunden ein Prüfbild je Szene.
 
 ## Bilder
 

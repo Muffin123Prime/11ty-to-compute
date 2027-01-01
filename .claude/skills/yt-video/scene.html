@@ -168,6 +168,71 @@ b,.hl{color:var(--accent);font-weight:inherit}
 .post .stt{font-size:1.7rem;color:var(--muted);margin-top:1.6rem;font-weight:500}
 .short .post .tx{font-size:4.2rem}.short .post .pf,.short .post .stt{font-size:2.4rem}
 
+/* Heller Stil (Standard): weißer Grund, Schwarz, Akzente in Babyblau */
+.hell{--bg:#fff;--fg:#111;--muted:#5d6670;--accent:#89cff0;--accent2:#89cff0;background:#fff;color:var(--fg)}
+.hell .bg{background:#fff}.hell .blob,.hell .grid,.hell .vig,.hell .wipe{display:none}
+#kreis{position:absolute;border-radius:50%;background:#eef8fd}
+#figur{position:absolute;z-index:9}
+.hell b,.hell .hl{color:inherit;background:linear-gradient(var(--accent),var(--accent)) no-repeat 0 88%/100% .36em;animation:mk .55s cubic-bezier(.6,0,.2,1) both;animation-delay:calc(var(--d,0s) + .4s)}
+@keyframes mk{from{background-size:0 .36em}}
+.hell .stage{padding:5rem 18rem 11rem 9rem;animation:raus .42s cubic-bezier(.65,0,.85,.25) both;animation-delay:calc(var(--dur) - .42s)}
+.hell.last .stage{animation-name:none}
+@keyframes raus{to{transform:translateX(-105%)}}
+.hell .in{animation:rein .75s cubic-bezier(.16,1,.3,1) both}
+.hell .in.pop{animation-name:pop;animation-duration:.55s}
+@keyframes rein{from{opacity:0;transform:translateX(9rem)}}
+.hell .stage.center{padding:5rem 17rem 11rem}
+.hell.held .stage{padding-right:36rem}
+.hell .kicker{color:var(--fg);letter-spacing:.14em;font-weight:700;display:flex;align-items:center;gap:1rem}
+.hell .kicker::before{content:"";width:1.3rem;height:1.3rem;border-radius:50%;background:var(--accent)}
+.hell .h1{font-weight:800;letter-spacing:-.035em}.hell .h2{font-weight:800}
+.hell .rule{background:var(--fg);height:.3rem;width:6rem}
+.hell .item{font-weight:600}
+.hell .num{background:var(--accent);color:#111;box-shadow:none;border-radius:50%;font-weight:800}
+.hell .stat{background:none;color:#111;font-weight:800}
+.hell .label{font-weight:500;color:var(--muted)}
+.hell .quote{font-weight:800}.hell .mark{color:var(--accent)}
+.hell .card{background:#fff;border:.15rem solid #e3e8ec}.hell .card li{color:#333}
+.hell .card.win{background:#eef8fd;border-color:var(--accent);box-shadow:none}.hell .card.win h3{color:#111}
+.hell .track{background:#eef1f3}.hell .fill{background:var(--accent)}
+.hell .bar:nth-child(2) .fill{background:#111}
+.hell .post{background:#fff;border:.15rem solid #e3e8ec;box-shadow:0 1.6rem 4rem -2rem rgba(20,50,70,.25)}
+.hell .btn{background:#111;color:#fff;box-shadow:none}.hell .bell{background:var(--accent)}
+.hell .prog{height:.4rem;background:var(--accent)}
+.hell .cap{left:8.6rem;right:16rem;padding:0;text-align:left;transform-origin:0 50%}
+.hell.held .cap{right:36rem}
+.hell .stat{white-space:nowrap}
+.hell .cap span,.short.hell .cap span{font-size:1em;white-space:nowrap;margin:0 .03em}
+.hell .cap span{-webkit-text-stroke:0;text-shadow:none;color:#111;font-weight:800;margin:0 .03em;padding:.02em .2em .06em;border-radius:.3em}
+.hell .cap span.on{color:#111;background:var(--accent)}
+.hell .mark-ch{left:3rem;right:auto;color:#111;letter-spacing:.06em}
+.hell .src,.hell .credit{color:#7b858e}.hell .credit{right:16rem}
+.hell .photo.dim{animation:none}.hell .photo.dim::after{background:rgba(255,255,255,.88)}
+.hell .photo::before{display:none}
+.frame{position:relative;width:100%;height:38rem;border-radius:1.8rem;overflow:hidden;background:#eef1f3}
+.hell .frame .lower{left:1.8rem;bottom:1.8rem;background:#fff;color:#111;border-left:0;border-radius:1rem;font-weight:700;font-size:2.4rem;padding:1.1rem 1.8rem}
+.hell.mitort:not(.short) .frame{margin-top:6rem;height:33rem}
+.hell .fadeout{background:#fff}
+.kugel{position:absolute;left:38rem;top:2.4rem}
+.ortname{font-size:5.4rem;font-weight:800;letter-spacing:-.03em;line-height:1.05;white-space:nowrap;width:max-content}
+.ort .inner{width:28rem}.hell .ort .sub{font-size:2.3rem;margin-top:1.4rem}
+.ortbox{position:absolute;right:2.2rem;top:1.6rem;display:flex;align-items:center;gap:1.1rem;z-index:11;font-size:1.9rem;font-weight:800}
+.short .ortbox{font-size:2.8rem;top:5.5rem}.short.hell .mark-ch{top:8.5rem;font-size:2rem}
+.short.hell .stage,.short.hell.held .stage{padding:15rem 5rem 43rem}
+.short.hell .stage.ort{justify-content:flex-end;padding-bottom:42rem}
+.short.hell.gross .stage{padding-bottom:49rem}
+.short.hell.mitort .mark-ch{display:none}
+.short .kugel{left:8rem;top:8rem}.short .ortname{font-size:6rem}.short .ort .inner{width:46rem}.short.hell .ort .sub{font-size:3.1rem;margin-top:.8rem}
+.short.hell .cap{left:16.5rem;right:2.5rem;padding:0;bottom:25rem}
+.short .frame{height:40rem}.short.hell .frame .lower{right:auto;font-size:3.2rem;left:1.8rem;bottom:1.8rem}
+.short.hell .src{left:16.5rem;bottom:20rem}.short.hell .credit{left:16.5rem;right:auto;bottom:17.5rem;text-align:left}
+.hell.thumb .stage{animation:none;padding:3.5rem 4.5rem}
+.hell.thumb .tt{width:56%;text-shadow:none;color:#111}
+.hell.thumb .tt .hl{animation:none;background:var(--accent);padding:0 .12em;margin-left:-.06em;border-radius:.1em}
+.hell.thumb .tt .w{line-height:1.06}
+.hell.thumb .tag{background:#111;color:#fff}.hell.thumb .burst{background:var(--accent);color:#111;box-shadow:none}
+.hell.thumb .kugel{left:auto;right:2rem;top:5rem}.hell.thumb.mitort .tt{width:50rem}
+
 /* Thumbnail */
 .thumb .stage{padding:3.5rem 4.5rem;justify-content:center;animation:none}
 .thumb .tt{font-size:13.5rem;font-weight:900;line-height:.95;letter-spacing:-.035em;text-transform:uppercase;width:100%;
@@ -185,8 +250,12 @@ b,.hl{color:var(--accent);font-weight:inherit}
 </style>
 </head>
 <body>
+<script src="karte/d3-karte.min.js"></script>
+<script src="karte/welt.js"></script>
+<script src="figur.js"></script>
 <script>
 const S = window.SCENE;
+const HELL = !['bunt', 'dunkel', 'schlicht'].includes(S.style);
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) rich(e, text); return e; };
 // *Wort* wird in der Akzentfarbe gesetzt. Alles andere bleibt reiner Text.
 function rich(e, text) {
@@ -198,26 +267,27 @@ function rich(e, text) {
 function words(parent, text, start, step) {
   let i = 0;
   String(text).split(/\s+/).filter(Boolean).forEach(w => {
-    const s = $('span', 'w in', w); s.style.animationDelay = (start + i++ * step) + 's'; parent.appendChild(s);
+    const s = $('span', 'w in', w); delay(s, start + i++ * step); parent.appendChild(s);
   });
 }
 const at = i => (S.at && S.at[i] != null ? S.at[i] : 0.3 + i * 0.5);
-const delay = (e, s) => { e.style.animationDelay = s + 's'; return e; };
+const delay = (e, s) => { e.style.animationDelay = s + 's'; e.style.setProperty('--d', s + 's'); return e; };
 const fileUrl = p => /^(data:|https?:|file:)/.test(p) ? p : 'file://' + p;
 
 function build() {
   const r = document.documentElement;
   r.style.fontSize = (S.short ? S.W / 56 : S.W / 100) + 'px';
   const th = S.theme || {};
-  for (const k of ['accent', 'accent2', 'bg', 'bg2', 'fg', 'muted']) if (th[k]) r.style.setProperty('--' + k, th[k]);
+  for (const k of ['accent', 'accent2', 'bg', 'bg2', 'fg', 'muted']) if (th[k]) document.body.style.setProperty('--' + k, th[k]);
   r.style.setProperty('--dur', S.dur + 's');
-  document.body.className = [S.short ? 'short' : '', S.first ? 'first' : '', S.last ? 'last' : '', S.type === 'thumb' ? 'thumb' : '', S.style === 'bunt' ? '' : 'clean'].join(' ');
+  document.body.className = [S.short ? 'short' : '', S.first ? 'first' : '', S.last ? 'last' : '', S.type === 'thumb' ? 'thumb' : '', S.style === 'bunt' ? '' : HELL ? 'hell' : 'clean', S.figur && !S.short && (S.type === 'title' || S.type === 'outro') ? 'held' : '', S.type === 'title' || S.type === 'outro' ? 'gross' : '', S.ort && S.type !== 'globe' ? 'mitort' : ''].join(' ');
 
   const bg = $('div', 'bg');
   ['blob b1', 'blob b2', 'blob b3', 'grid'].forEach(c => bg.appendChild($('div', c)));
+  if (HELL) { const k = $('div'); k.id = 'kreis'; bg.appendChild(k); }
   document.body.appendChild(bg);
   const photo = S.type === 'image' ? S.src : S.bgImage;
-  if (photo) { const p = $('div', 'photo' + (S.type === 'image' ? '' : ' dim')); p.style.backgroundImage = `url("${fileUrl(photo)}")`; document.body.appendChild(p); }
+  if (photo && !(HELL && S.type === 'image')) { const p = $('div', 'photo' + (S.type === 'image' ? '' : ' dim')); p.style.backgroundImage = `url("${fileUrl(photo)}")`; document.body.appendChild(p); }
   document.body.appendChild($('div', 'vig'));
 
   const stage = $('div', 'stage');
@@ -227,7 +297,7 @@ function build() {
   const T = S.type;
 
   if (T === 'title' || T === 'outro') {
-    if (S.center !== false && (T === 'outro' || S.short)) stage.classList.add('center');
+    if (S.center !== false && (T === 'outro' || S.short) && !HELL) stage.classList.add('center');
     if (S.kicker) st.appendChild(delay($('div', 'kicker in', S.kicker), 0.15));
     const h = $('div', 'h1'); words(h, S.text || '', 0.3, 0.09); st.appendChild(h);
     st.appendChild(delay($('div', 'rule'), 0.7));
@@ -278,8 +348,18 @@ function build() {
     if (S.stats) c.appendChild($('div', 'stt', S.stats));
     st.appendChild(delay(c, at(0) > 0.6 ? 0.5 : at(0)));
   } else if (T === 'image') {
-    if (S.caption) document.body.appendChild(delay($('div', 'lower in left', S.caption), at(0)));
+    const low = S.caption ? delay($('div', 'lower in left', S.caption), at(0)) : null;
+    if (HELL) {
+      const f = $('div', 'frame in'), p = $('div', 'photo'); p.style.backgroundImage = `url("${fileUrl(S.src)}")`;
+      f.appendChild(p); if (low) f.appendChild(low); st.appendChild(delay(f, 0.05));
+    } else if (low) document.body.appendChild(low);
+  } else if (T === 'globe') {
+    stage.classList.add('ort'); Kugel.add(S, document.body, false);
+    if (S.kicker) st.appendChild(delay($('div', 'kicker in', S.kicker), 0.2));
+    st.appendChild(delay($('div', 'ortname in', S.ort.name), 0.9));
+    if (S.text) st.appendChild(delay($('div', 'sub in', S.text), 1.5));
   } else if (T === 'thumb') {
+    if (S.ort && !S.image) Kugel.add(S, stage, false);
     if (S.image || S.badge) document.body.classList.add('side');
     if (S.image) { const p = $('div', 'pic'); p.style.backgroundImage = `url("${fileUrl(S.image)}")`; document.body.appendChild(p); }
     else if (S.badge) document.body.appendChild($('div', 'burst', S.badge));
@@ -289,6 +369,10 @@ function build() {
     if (S.tag) document.body.appendChild($('div', 'tag', S.tag));
   }
 
+  if (S.figur) Figur.add(S);
+  if (S.ort && T !== 'globe' && T !== 'thumb') {
+    const o = $('div', 'ortbox'); const n = $('span', S.vonMini ? '' : 'in', S.ort.name); o.appendChild(delay(n, 0.5)); document.body.appendChild(o); Kugel.add(S, o, true);
+  }
   if (T !== 'thumb') {
     document.body.appendChild($('div', 'wipe wi')); document.body.appendChild($('div', 'wipe wo')); document.body.appendChild($('div', 'fadeout'));
     const cap = $('div', 'cap'); cap.id = 'cap'; document.body.appendChild(cap);
@@ -318,6 +402,14 @@ window.__setup = async () => {
   const inner = document.getElementById('inner'), stage = inner.parentElement, cs = getComputedStyle(stage);
   const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (inner.scrollHeight > availH) inner.style.zoom = Math.max(0.45, availH / inner.scrollHeight);
+  const on = document.querySelector('.ortname');
+  if (on) { const k = inner.clientWidth / on.offsetWidth; if (k < 1) on.style.fontSize = parseFloat(getComputedStyle(on).fontSize) * k * 0.98 + 'px'; }
+  const big = document.getElementById('stat');
+  if (big) {
+    big.textContent = (S.prefix || '') + fmt(S.value, S.value) + (S.unit || '');
+    const k = inner.clientWidth / big.scrollWidth; if (k < 1) big.style.fontSize = parseFloat(getComputedStyle(big).fontSize) * k * 0.96 + 'px';
+    inner.style.zoom = inner.scrollHeight > availH ? Math.max(0.45, availH / inner.scrollHeight) : 1;
+  }
   const tt = document.querySelector('.tt');
   if (tt) {
     let size = parseFloat(getComputedStyle(tt).fontSize);
@@ -332,6 +424,7 @@ window.__setup = async () => {
 window.__seek = t => {
   // Hintergrund-Animationen laufen mit der Gesamtzeit, damit der Schnitt zwischen Szenen unsichtbar bleibt.
   for (const [a, global] of anims) a.currentTime = (global ? (S.offset || 0) + t : t) * 1000;
+  Figur.seek(t); Kugel.seek(t); Kreis.seek(S, t);
   const st = document.getElementById('stat');
   if (st) { const p = Math.min(1, Math.max(0, (t - 0.35) / (S.countTime || 1.3))); st.textContent = (S.prefix || '') + fmt(S.value * ease(p), S.value) + (S.unit || ''); }
   const cap = document.getElementById('cap');
@@ -341,11 +434,16 @@ window.__seek = t => {
     if (gi !== lastCap) {
       cap.textContent = '';
       if (gi >= 0) S.captions[gi].words.forEach(w => cap.appendChild($('span', '', null)).textContent = w.w);
+      if (HELL) { // ein sehr langes Wort wird kleiner statt umgebrochen
+        const size = S.short ? 4.6 : 3; cap.style.fontSize = size + 'rem';
+        const w = Math.max(1, ...[...cap.children].map(c => c.offsetWidth));
+        if (w > cap.clientWidth) cap.style.fontSize = size * cap.clientWidth / w * 0.98 + 'rem';
+      }
       lastCap = gi;
     }
     if (gi >= 0) {
       const g = S.captions[gi];
-      const k = 1 + 0.12 * Math.exp(-(t - g.t0) * 14);
+      const k = 1 + (HELL ? 0.03 : 0.12) * Math.exp(-(t - g.t0) * 14);
       cap.style.transform = `scale(${k})`;
       [...cap.children].forEach((sp, i) => sp.classList.toggle('on', t >= g.words[i].t0 && t < g.words[i].t1));
     }

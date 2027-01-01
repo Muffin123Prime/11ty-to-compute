@@ -35,6 +35,8 @@ Steht dort `false` oder fehlt die Datei, gelten die Nachfragen der einzelnen Ski
   etwas aus der Welt, etwas aus Netz, Gaming, Sport oder Musik, und eine gute Nachricht zum Schluss.
 - Jede Meldung: was ist passiert, warum ist das wichtig, was heißt das für dich. Fremdwörter in
   einem Halbsatz erklären.
+- Jede Meldung mit einem Ort beginnt mit einer `globe`-Szene, die Szenen danach tragen dasselbe
+  `ort`. So sieht man immer, wo es passiert ist.
 - Jede Szene mit einer Tatsache bekommt `source` (Name der Quelle). Alle Quellen mit Link stehen
   in der Videobeschreibung. Das Datum der Meldungen steht im ersten Bild.
 - Schreib die Meldungen mit Quellen in `quellen.md` im Ausgabeordner, bevor du das Skript schreibst.

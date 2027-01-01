@@ -10,7 +10,8 @@
   },
   "video_minuten": 5,
   "shorts_pro_tag": 2,
-  "stil": "schlicht",
+  "stil": "hell",
+  "maskottchen": true,
   "upload": {
     "weg": "auto",
     "sichtbarkeit": "public",
@@ -26,5 +27,5 @@
     "provider": "inworld:inworld-tts-2"
   },
   "musik": "ambient",
-  "theme": { "accent": "#4f8cff", "accent2": "#4f8cff" }
+  "theme": { "accent": "#89cff0", "accent2": "#89cff0" }
 }

@@ -28,7 +28,7 @@ Fertige Dateien liegen in `youtube/out/`. Eigene Aufnahmen, Bilder und Logos leg
 | `rhythmus` | alle 2 Tage ein News-Video, dazwischen 2 Shorts pro Tag |
 | `video_minuten` | Länge der langen Videos |
 | `shorts_pro_tag` | Wie viele Shorts an den Tagen dazwischen |
-| `stil`, `theme`, `musik` | Aussehen: `schlicht` (Standard) oder `bunt`, Akzentfarbe, Musik |
+| `stil`, `theme`, `musik` | Aussehen: `hell` (Standard: Weiß, Schwarz, Babyblau), `dunkel` oder `bunt`, Akzentfarbe, Musik |
 | `upload.sichtbarkeit` | `public`, `unlisted` oder `private` |
 | `upload.weg` | `api` (direkt), `blotato` oder `auto` |
 | `kommentare.max_pro_lauf` | Höchstzahl Antworten pro Lauf |

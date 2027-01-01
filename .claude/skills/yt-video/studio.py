@@ -34,7 +34,7 @@ FPS = 30
 VOICE_START = 0.35          # Sprache beginnt kurz nach dem Szenenwechsel
 TAIL = 0.55                 # Luft nach dem letzten Wort
 MIN_DUR = {"title": 3.0, "bullets": 4.0, "stat": 3.5, "quote": 4.0, "compare": 5.0,
-           "bars": 4.5, "image": 3.5, "outro": 4.0, "post": 4.5}
+           "bars": 4.5, "image": 3.5, "outro": 4.0, "post": 4.5, "globe": 4.5}
 TYPES = set(MIN_DUR) | {"clip"}
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920)}
 ENV_FILES = [Path.home() / ".claude" / "youtube" / ".env", Path.cwd() / "youtube" / ".env",
@@ -243,6 +243,32 @@ def pick_scenes(scenes, spec):
     return out
 
 
+def get_ort(sb, s, i):
+    """Ort einer Szene: {"name","lat","lon","land"}, ein Ländername oder ein Kürzel aus sb["orte"]."""
+    o = s.get("ort")
+    if not o:
+        if s["type"] == "globe":
+            die(f"Szene {i}: globe braucht 'ort'")
+        return None
+    o = (sb.get("orte") or {}).get(o, o) if isinstance(o, str) else o
+    laender = json.loads((HERE / "karte" / "laender.json").read_text(encoding="utf-8"))
+    find = {k.lower(): (n, v) for n, v in laender.items() for k in (n, v["en"], v["iso"]) if k}
+    if isinstance(o, str):
+        if o.lower() not in find:
+            die(f"Szene {i}: Land {o!r} nicht gefunden. Städte brauchen name, lat, lon und land.")
+        n, v = find[o.lower()]
+        return {"name": n, "land": n, "lon": v["mitte"][0], "lat": v["mitte"][1]}
+    try:
+        lat, lon = float(o["lat"]), float(o["lon"])
+    except (KeyError, TypeError, ValueError):
+        die(f"Szene {i}: ort braucht name, lat und lon")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or not o.get("name"):
+        die(f"Szene {i}: ort ist ungültig: {o}")
+    if o.get("land") and o["land"].lower() not in find:
+        die(f"Szene {i}: Land {o['land']!r} nicht gefunden (siehe karte/laender.json)")
+    return {"name": o["name"], "lat": lat, "lon": lon, "land": o.get("land", "")}
+
+
 def reveal_count(s):
     t = s["type"]
     if t == "bullets":
@@ -266,6 +292,7 @@ def plan(sb, base, work, fmt, only, cfg):
     idxs = pick_scenes(sb["scenes"], only)
     for n, i in enumerate(idxs):
         s = dict(sb["scenes"][i])
+        s["ort"] = get_ort(sb, s, i + 1)
         voice, vlen = voice_for(s, i, cfg, work, base)
         if s["type"] == "clip":
             src = (base / s["src"]).resolve()
@@ -284,6 +311,8 @@ def plan(sb, base, work, fmt, only, cfg):
         k = reveal_count(s)
         if s["type"] in ("stat", "quote", "outro", "image", "post"):
             at = [0.7 if s["type"] in ("image", "post") else min(1.7, dur * 0.4)]
+        elif s["type"] == "globe":
+            at = [1.6]
         elif k:
             span = max(1.0, dur - 1.6)
             at = [round(0.7 + j * span / k, 2) for j in range(k)]
@@ -298,6 +327,8 @@ def plan(sb, base, work, fmt, only, cfg):
                 events.append((0.0, "impact", 0.8))
             else:
                 events.append((-0.28, "whoosh", 0.7))
+            if s["type"] == "globe":
+                events.append((0.3, "swish", 0.5))
             for tt in at:
                 events.append((tt, "pop", 0.5))
             if s["type"] == "stat":
@@ -321,16 +352,27 @@ def plan(sb, base, work, fmt, only, cfg):
 
 # ── Bild ──────────────────────────────────────────────────────────────────────
 
-def render_video(sb, plans, total, size, short, work, workers):
+def figur(sb):
+    """Das Maskottchen gehört zum hellen Stil; "maskottchen": false schaltet es ab."""
+    return bool(sb.get("maskottchen", sb.get("style", "hell") not in ("bunt", "dunkel", "schlicht")))
+
+
+def render_video(sb, plans, total, size, short, work, workers, stills=None):
     W, H = size
     jobs, parts = [], []
     for n, p in enumerate(plans):
         out = work / f"scene-{n:02d}.mp4"
         parts.append(out)
         s = p["scene"]
+        prev = plans[n - 1]["scene"] if n else None
+        if stills and s["type"] == "clip":
+            continue
         if s["type"] == "clip":
             # Echtes Material: einpassen, unscharfer Hintergrund füllt die Ränder
-            vf = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30:4,eq=brightness=-0.25[b];"
+            white = sb.get("style", "hell") not in ("bunt", "dunkel", "schlicht")
+            vf = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:white,"
+                  f"fade=t=in:d=0.3:color=white,fade=t=out:st={max(0, p['dur'] - 0.3):.3f}:d=0.3:color=white,"
+                  f"fps={FPS},format=yuv420p[v]") if white else (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30:4,eq=brightness=-0.25[b];"
                   f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease[f];[b][f]overlay=(W-w)/2:(H-h)/2,"
                   f"fps={FPS},format=yuv420p[v]")
             run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['_start']:.3f}", "-t", f"{p['dur']:.3f}", "-i", s["_src"],
@@ -342,14 +384,23 @@ def render_video(sb, plans, total, size, short, work, workers):
         data.update({"W": W, "H": H, "fps": FPS, "dur": p["dur"], "offset": p["offset"], "total": total,
                      "short": short, "first": n == 0, "last": n == len(plans) - 1, "at": p["at"],
                      "captions": p["caps"], "theme": sb.get("theme", {}), "channel": sb.get("channel"),
-                     "locale": sb.get("locale", "de-DE"), "style": sb.get("style", "schlicht")})
-        jobs.append({"scene": data, "out": str(out)})
+                     "locale": sb.get("locale", "de-DE"), "style": sb.get("style", "hell"),
+                     "nr": n, "figur": figur(sb), "vonOrt": prev and prev["ort"],
+                     "vorKugel": bool(prev and prev["type"] == "globe"),
+                     "nachKugel": n + 1 < len(plans) and plans[n + 1]["scene"]["type"] == "globe",
+                     "vonMini": bool(prev and prev["ort"] == s["ort"] and prev["type"] not in ("globe", "clip"))})
+        if stills:
+            jobs.append({"scene": data, "still": f"{stills}-{p['i'] + 1:02d}.jpg", "t": p["dur"] * 0.75})
+        else:
+            jobs.append({"scene": data, "out": str(out)})
     if jobs:
         jf = work / "jobs.json"
         jf.write_text(json.dumps(jobs), encoding="utf-8")
         r = subprocess.run(["node", str(HERE / "render.cjs"), str(jf), "--workers", str(workers)])
         if r.returncode:
             die("das Rendern der Animationen ist fehlgeschlagen (siehe Meldung oben)")
+    if stills:
+        return None
     lst = work / "concat.txt"
     lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
     video = work / "video.mp4"
@@ -440,6 +491,10 @@ def cmd_build(args):
     print(f"{len(plans)} Szenen, {total:.1f} s, {size[0]}x{size[1]}")
     if short and total > 180:
         print(f"ACHTUNG: {total:.0f} s ist für einen Short zu lang (YouTube erlaubt höchstens 3 Minuten).")
+    if args.bilder:
+        render_video(sb, plans, total, size, short, work, args.workers, out_dir / ("bild-short" if short else "bild"))
+        print(f"FERTIG Einzelbilder in {out_dir}")
+        return
     video = render_video(sb, plans, total, size, short, work, args.workers)
     wav = mix_audio(sb, plans, total, work)
     name = args.name or (("short" if short else "video") + ("-" + args.scenes.replace(",", "_") if args.scenes else ""))
@@ -474,6 +529,7 @@ def cmd_check(args):
     cfg = voice_cfg(sb, args)
     total = 0.0
     for i, s in enumerate(sb["scenes"]):
+        get_ort(sb, s, i + 1)
         words = len(spoken(s.get("say")).split())
         est = max(MIN_DUR.get(s["type"], 3.0), VOICE_START + words / 2.5 + TAIL) if words else MIN_DUR.get(s["type"], 3.0)
         if s["type"] == "clip":
@@ -500,7 +556,8 @@ def cmd_thumb(args):
     out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     t.update({"type": "thumb", "W": 1280, "H": 720, "dur": 5, "fps": FPS, "short": False,
-              "theme": sb.get("theme", {}), "style": sb.get("style", "schlicht")})
+              "theme": sb.get("theme", {}), "style": sb.get("style", "hell"),
+              "figur": figur(sb), "ort": get_ort(sb, {**t, "type": "thumb"}, "Thumbnail")})
     jf = out.parent / ".thumb-job.json"
     jf.write_text(json.dumps([{"scene": t, "still": str(out)}]), encoding="utf-8")
     r = subprocess.run(["node", str(HERE / "render.cjs"), str(jf)])
@@ -529,6 +586,7 @@ def main():
     b.add_argument("--name", help="Dateiname ohne Endung")
     b.add_argument("--tts", help="auto, elevenlabs, openai, piper, espeak, flite, silent")
     b.add_argument("--workers", type=int, default=3)
+    b.add_argument("--bilder", action="store_true", help="nur ein Prüfbild je Szene, in Sekunden fertig")
     b.add_argument("--keep", action="store_true", help="Zwischendateien behalten")
     c = sub.add_parser("check"); c.add_argument("storyboard"); c.add_argument("--tts")
     t = sub.add_parser("thumb"); t.add_argument("storyboard"); t.add_argument("-o", "--out", default="out/thumb.jpg")

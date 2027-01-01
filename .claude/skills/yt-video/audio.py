@@ -44,7 +44,10 @@ def _bandpass_sweep(x, f0, f1, q=2.5):
 
 def _smooth(x, ms):
     k = max(1, int(SR * ms / 1000))
-    return np.convolve(x, np.ones(k) / k, mode="same")
+    # Gleitender Mittelwert über eine laufende Summe: gleich schnell bei jeder Fensterbreite
+    c = np.concatenate(([0.0], np.cumsum(x, dtype=np.float64)))
+    i = np.arange(len(x)) + (k - 1) // 2 + 1
+    return (c[np.minimum(i, len(x))] - c[np.clip(i - k, 0, len(x))]) / k
 
 
 def _norm(x, peak=0.9):

@@ -21,6 +21,8 @@ Geändert an den übernommenen Dateien: Pfade auf `../yt-fetch/`, in fünf `SKIL
 | --- | --- |
 | `yt-video/studio.py` | Storyboard zu fertigem Video: Stimme, Szenen, Untertitel, Ton, Thumbnail |
 | `yt-video/render.cjs`, `yt-video/scene.html` | animierte Szenen Bild für Bild rendern (Playwright/Chromium, ffmpeg) |
+| `yt-video/figur.js` | Maskottchen (nachgezeichnet nach dem Bild des Kanalinhabers) und Weltkugel |
+| `yt-video/karte/` | fremd: Natural Earth über world-atlas, d3-geo, topojson-client (ISC), siehe `karte/LIZENZ.txt` |
 | `yt-video/bilder.py` | frei lizenzierte Bilder von Wikimedia Commons suchen und laden, mit Bildnachweis |
 | `yt-video/audio.py` | Soundeffekte und Musik berechnen (numpy), Musik unter Sprache absenken |
 | `yt-edit/autocut.py` | echte Aufnahmen schneiden: Pausen, Zoom-Schnitte, Musik, Effekte |
@@ -48,6 +50,8 @@ Geändert an den übernommenen Dateien: Pfade auf `../yt-fetch/`, in fünf `SKIL
 
 * Schlichter Stil (Standard seit dem zweiten Umbau am 01.01.2027), `post`-Szene, Quellenzeile und
   Bildnachweis: Testvideo quer und hochkant gebaut, Einzelbilder angesehen.
+* Heller Stil mit Weltkugel und Maskottchen (jetzt Standard): Video und Short von 42,5 s mit
+  Sprecherstimme gebaut, alle Szenentypen in beiden Formaten als Einzelbild angesehen.
 * `bilder.py`: eine Suche mit Download eines gemeinfreien Bildes (2560x1920) hat geklappt. Wikimedia
   hat aus dieser Cloud-Umgebung aber mehrfach mit "zu viele Anfragen" abgelehnt; das Werkzeug wartet
   und versucht es erneut, kann aber trotzdem leer ausgehen.

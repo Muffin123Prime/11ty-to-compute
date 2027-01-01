@@ -28,7 +28,7 @@ async function renderJob(browser, job) {
   await page.evaluate(() => window.__setup());
 
   if (job.still) {
-    await page.evaluate(t => window.__seek(t), S.dur);
+    await page.evaluate(t => window.__seek(t), job.t != null ? job.t : S.dur);
     const type = /\.png$/i.test(job.still) ? 'png' : 'jpeg';
     await page.screenshot({ path: job.still, type, ...(type === 'jpeg' ? { quality: 92 } : {}) });
     await page.close();
@@ -38,7 +38,7 @@ async function renderJob(browser, job) {
   const fps = S.fps || 30;
   const frames = Math.max(1, Math.round(S.dur * fps));
   const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
-    '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p',
+    '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-r', String(fps),
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '15360',
     job.out], { stdio: ['pipe', 'inherit', 'inherit'] });
@@ -75,4 +75,5 @@ async function renderJob(browser, job) {
   try { await Promise.all(Array.from({ length: workers }, worker)); }
   catch (e) { console.error(e.message); process.exitCode = 1; }
   await browser.close();
+  process.exit(process.exitCode || 0); // sonst hält ein offenes ffmpeg den Ablauf nach einem Fehler fest
 })();
