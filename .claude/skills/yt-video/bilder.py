@@ -129,8 +129,9 @@ def cmd_hole(a):
         time.sleep(1)                                  # Wikimedia nicht mit Anfragen überrennen
         e = {**e, "datei": name, "suche": a.query}
         known = [k for k in known if k.get("datei") != name] + [e]
+        # Nach jedem Bild speichern: bricht ein späterer Download ab, bleibt der Nachweis erhalten
+        reg.write_text(json.dumps(known, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"{out / name}  [{e['lizenz']}]  {e['urheber']}")
-    reg.write_text(json.dumps(known, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def cmd_nachweis(a):
