@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Briefarchiv</title>
+<style>
+:root {
+  --grund: #f4f1ea; --flaeche: #fffdf8; --tinte: #1d2126; --leise: #6a6f76; --linie: #ddd6c8;
+  --akzent: #1c5d4b; --akzent-tinte: #fff; --akzent-hell: #e3efe9; --warn: #a4370f; --warn-hell: #fbe6dc;
+  --schatten: 0 1px 2px rgba(40, 30, 10, .06), 0 8px 24px rgba(40, 30, 10, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #15181b; --flaeche: #1e2226; --tinte: #e9e6df; --leise: #9aa0a6; --linie: #33393f;
+    --akzent: #6fc3a6; --akzent-tinte: #0e1f19; --akzent-hell: #1f3a31; --warn: #ffa27a; --warn-hell: #45231a;
+    --schatten: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--grund); color: var(--tinte);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -.01em; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--linie); background: var(--flaeche); border-radius: 9px;
+  padding: .55rem .95rem; cursor: pointer; min-height: 44px;
+}
+button:hover { border-color: var(--leise); }
+button.haupt { background: var(--akzent); border-color: var(--akzent); color: var(--akzent-tinte); font-weight: 600; }
+button.gefahr { color: var(--warn); }
+button.klein { min-height: 34px; padding: .25rem .65rem; font-size: .88rem; }
+button:disabled { opacity: .55; cursor: progress; }
+:focus-visible { outline: 3px solid var(--akzent); outline-offset: 2px; }
+input, select, textarea {
+  width: 100%; border: 1px solid var(--linie); background: var(--flaeche); border-radius: 9px;
+  padding: .55rem .7rem; min-height: 44px;
+}
+textarea { min-height: 5.5rem; resize: vertical; line-height: 1.4; }
+label { display: block; font-size: .86rem; color: var(--leise); }
+label > input, label > select, label > textarea { margin-top: .25rem; color: var(--tinte); font-size: 1rem; }
+.leise { color: var(--leise); }
+.fehler { color: var(--warn); }
+
+/* Anmeldung */
+.tor { min-height: 100dvh; display: grid; place-items: center; padding: 1.25rem; }
+.tor form {
+  width: min(100%, 25rem); background: var(--flaeche); border: 1px solid var(--linie);
+  border-radius: 16px; padding: 2rem 1.75rem; box-shadow: var(--schatten); display: grid; gap: 1rem;
+}
+.tor h1 { font-size: 1.9rem; }
+.tor p { margin: 0; }
+.siegel { width: 46px; height: 46px; border-radius: 50%; background: var(--akzent-hell); display: grid; place-items: center; }
+.siegel svg { width: 24px; height: 24px; stroke: var(--akzent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Archiv */
+.kopf {
+  position: sticky; top: 0; z-index: 5; background: var(--grund); border-bottom: 1px solid var(--linie);
+  padding: .8rem clamp(.9rem, 4vw, 2rem); display: flex; gap: .7rem; align-items: center; flex-wrap: wrap;
+}
+.kopf h1 { font-size: 1.45rem; margin-right: auto; }
+.kopf input[type=search] { flex: 1 1 14rem; max-width: 24rem; }
+.inhalt { max-width: 62rem; margin: 0 auto; padding: 1rem clamp(.9rem, 4vw, 2rem) 5rem; }
+.filter { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+.filter select { width: auto; flex: 1 1 9rem; max-width: 15rem; }
+.chip { border-radius: 999px; min-height: 40px; padding: .35rem .95rem; }
+.chip[aria-pressed=true] { background: var(--tinte); border-color: var(--tinte); color: var(--grund); }
+.chip b { font-weight: 600; opacity: .7; margin-left: .3rem; }
+.jahr { font-size: 1rem; color: var(--leise); margin: 1.4rem 0 .5rem; }
+.liste { list-style: none; margin: 0; padding: 0; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 14px; overflow: hidden; }
+.liste li + li { border-top: 1px solid var(--linie); }
+.zeile {
+  width: 100%; border: 0; border-radius: 0; background: none; text-align: left; padding: .85rem 1rem;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; align-items: center;
+}
+.zeile:hover { background: var(--akzent-hell); }
+.zeile .wer { font-weight: 600; overflow-wrap: anywhere; }
+.zeile .was { color: var(--leise); grid-column: 1; overflow-wrap: anywhere; }
+.zeile .wann { color: var(--leise); font-variant-numeric: tabular-nums; white-space: nowrap; grid-row: 1; grid-column: 2; text-align: right; }
+.zeile .marken { grid-column: 2; display: flex; gap: .35rem; justify-content: flex-end; flex-wrap: wrap; }
+.marke { font-size: .78rem; border-radius: 999px; padding: .1rem .6rem; background: var(--akzent-hell); color: var(--akzent); white-space: nowrap; }
+.marke.neu { background: var(--tinte); color: var(--grund); }
+.marke.frist { background: var(--warn-hell); color: var(--warn); }
+.leer { text-align: center; padding: 3rem 1rem; color: var(--leise); }
+.leiste {
+  position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 50; max-width: calc(100vw - 2rem);
+  background: var(--tinte); color: var(--grund); padding: .6rem 1rem; border-radius: 10px; box-shadow: var(--schatten);
+}
+
+/* Dialoge */
+dialog {
+  border: 1px solid var(--linie); border-radius: 16px; background: var(--grund); color: var(--tinte);
+  padding: 0; width: min(100vw - 1.5rem, 30rem); max-height: calc(100dvh - 1.5rem); box-shadow: var(--schatten);
+}
+dialog::backdrop { background: rgba(15, 15, 10, .55); }
+dialog.gross { width: min(100vw - 1.5rem, 70rem); height: calc(100dvh - 1.5rem); }
+.dkopf { display: flex; gap: .6rem; align-items: center; padding: .8rem 1rem; border-bottom: 1px solid var(--linie); position: sticky; top: 0; background: var(--grund); z-index: 2; }
+.dkopf h2 { font-size: 1.2rem; margin-right: auto; overflow-wrap: anywhere; }
+.dkoerper { padding: 1rem; display: grid; gap: .8rem; }
+.zwei { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.gross .dkoerper { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.seiten { display: grid; gap: 1rem; }
+.seite { margin: 0; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; overflow: hidden; }
+.seite img { display: block; width: 100%; height: auto; background: #fff; }
+.seite iframe { display: block; width: 100%; height: 70vh; border: 0; background: #fff; }
+.seite figcaption { display: flex; gap: .5rem; align-items: center; padding: .5rem .7rem; font-size: .88rem; flex-wrap: wrap; }
+.seite figcaption span { margin-right: auto; overflow-wrap: anywhere; color: var(--leise); }
+.warten { padding: 2.5rem 1rem; text-align: center; color: var(--leise); }
+.angaben { display: grid; gap: .8rem; position: sticky; top: 4.5rem; }
+.haken { display: flex; gap: .6rem; align-items: center; color: var(--tinte); font-size: 1rem; min-height: 44px; }
+.haken input { width: 1.3rem; height: 1.3rem; min-height: 0; margin: 0; }
+.knoepfe { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.knoepfe .status { margin-right: auto; font-size: .9rem; color: var(--leise); }
+@media (max-width: 760px) {
+  .gross .dkoerper { grid-template-columns: 1fr; }
+  .angaben { position: static; }
+  .kopf h1 { width: 100%; }
+  .zwei { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+// ---------------------------------------------------------------- Grundlagen
+const te = new TextEncoder();
+const td = new TextDecoder();
+const app = document.getElementById('app');
+const VORSCHAU_BILD = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_DATEI = 59 * 1024 * 1024;
+const RUHE_MS = 15 * 60 * 1000;
+
+let token = null;
+let dek = null;
+let letzteEingabe = Date.now();
+const briefe = new Map();
+const ansicht = { bereich: 'alle', kategorie: '', absender: '', jahr: '', suche: '' };
+
+// Baut Elemente ohne innerHTML – Brieftexte werden nie als HTML gedeutet.
+function h(tag, attrs, ...kinder) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'multiple') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kinder.flat()) if (c != null && c !== false) e.append(c);
+  return e;
+}
+
+function b64(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const neueId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+const datumText = (s) => (/^\d{4}-\d{2}-\d{2}/.test(s || '') ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
+const sortierDatum = (b) => b.datum || (b.erstellt || '').slice(0, 10);
+const heute = () => new Date().toLocaleDateString('sv-SE');
+
+let leisteZeit;
+function melden(text) {
+  document.querySelector('.leiste')?.remove();
+  const ziel = document.querySelector('dialog[open]') || document.body;
+  ziel.append(h('div', { class: 'leiste', role: 'status' }, text));
+  clearTimeout(leisteZeit);
+  leisteZeit = setTimeout(() => document.querySelector('.leiste')?.remove(), 5000);
+}
+
+// -------------------------------------------------------------- Kryptografie
+async function ableiten(passwort, salz, iter) {
+  const basis = await crypto.subtle.importKey('raw', te.encode(passwort.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const haupt = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salz, iterations: iter }, basis, 256);
+  const hk = await crypto.subtle.importKey('raw', haupt, 'HKDF', false, ['deriveBits', 'deriveKey']);
+  const leer = new Uint8Array(0);
+  const auth = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: leer, info: te.encode('briefarchiv/anmeldung') }, hk, 256));
+  const kek = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: leer, info: te.encode('briefarchiv/schluessel') }, hk,
+    { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return { auth, kek };
+}
+
+async function versiegeln(daten, zweck) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(zweck) }, dek, daten));
+  const aus = new Uint8Array(12 + ct.length);
+  aus.set(iv); aus.set(ct, 12);
+  return aus;
+}
+
+async function oeffnen(schluessel, blob, zweck) {
+  return new Uint8Array(await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: blob.subarray(0, 12), additionalData: te.encode(zweck) }, schluessel, blob.subarray(12)));
+}
+
+// -------------------------------------------------------------------- Server
+async function api(methode, pfad, inhalt, roh) {
+  const kopf = { Authorization: 'Bearer ' + token };
+  let body;
+  if (inhalt instanceof Uint8Array) { kopf['Content-Type'] = 'application/octet-stream'; body = inhalt; }
+  else if (inhalt !== undefined) { kopf['Content-Type'] = 'application/json'; body = JSON.stringify(inhalt); }
+  const r = await fetch(pfad, { method: methode, headers: kopf, body, cache: 'no-store' });
+  if (r.status === 401) {
+    sperren('Die Sitzung ist abgelaufen. Bitte neu entsperren.');
+    throw new Error('Nicht angemeldet');
+  }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || `Fehler ${r.status}`);
+  return roh ? new Uint8Array(await r.arrayBuffer()) : r.json();
+}
+
+async function entsperren(passwort) {
+  const t = await (await fetch('/api/tresor', { cache: 'no-store' })).json();
+  if (!(t.iter >= 100000 && t.iter <= 5000000)) throw new Error('Der Server liefert ungültige Einstellungen.');
+  const { auth, kek } = await ableiten(passwort, unb64(t.salz), t.iter);
+  const r = await fetch('/api/anmelden', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auth: b64(auth) }),
+  });
+  const a = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(a.fehler || 'Anmeldung fehlgeschlagen');
+  dek = await crypto.subtle.importKey('raw', await oeffnen(kek, unb64(a.schluessel), 'schluessel'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  token = a.token;
+}
+
+async function allesLaden() {
+  const roh = await api('GET', '/api/briefe');
+  briefe.clear();
+  let kaputt = 0;
+  for (const b of roh) {
+    try {
+      const meta = JSON.parse(td.decode(await oeffnen(dek, unb64(b.meta), 'brief:' + b.id)));
+      briefe.set(b.id, { ...meta, id: b.id, rev: b.rev, geaendert: b.geaendert });
+    } catch { kaputt++; }
+  }
+  if (kaputt) melden(`${kaputt} Einträge konnten nicht entschlüsselt werden.`);
+}
+
+async function briefSpeichern(brief) {
+  const { id, rev, geaendert, ...meta } = brief;
+  const blob = await versiegeln(te.encode(JSON.stringify(meta)), 'brief:' + id);
+  const r = await api('PUT', '/api/briefe/' + id, { meta: b64(blob), dateien: meta.dateien.map((d) => d.id), rev: rev ?? null });
+  const neu = { ...meta, id, rev: r.rev, geaendert: r.geaendert };
+  briefe.set(id, structuredClone(neu));
+  return neu;
+}
+
+async function dateiHochladen(datei) {
+  if (datei.size > MAX_DATEI) throw new Error(`„${datei.name}“ ist größer als 59 MB.`);
+  const id = neueId();
+  await api('PUT', '/api/dateien/' + id, await versiegeln(new Uint8Array(await datei.arrayBuffer()), 'datei:' + id));
+  return { id, name: datei.name, typ: datei.type || 'application/octet-stream', groesse: datei.size };
+}
+
+function sperren(hinweis) {
+  if (token) fetch('/api/abmelden', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
+  token = null;
+  dek = null;
+  briefe.clear();
+  document.querySelectorAll('dialog').forEach((d) => d.close());
+  anmeldungZeigen(hinweis);
+}
+
+// ----------------------------------------------------------------- Anmeldung
+function anmeldungZeigen(hinweis) {
+  const feld = h('input', { type: 'password', autocomplete: 'current-password', required: true, 'aria-label': 'Passwort' });
+  const knopf = h('button', { class: 'haupt', type: 'submit' }, 'Entsperren');
+  const status = h('p', { class: 'leise', role: 'status' }, hinweis || '');
+  const sicher = window.isSecureContext && crypto.subtle;
+  const form = h('form', {
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      knopf.disabled = true;
+      status.className = 'leise';
+      status.textContent = 'Schlüssel wird berechnet …';
+      try {
+        await entsperren(feld.value);
+        feld.value = '';
+        await allesLaden();
+        letzteEingabe = Date.now();
+        archivZeigen();
+      } catch (e) {
+        token = null; dek = null;
+        status.className = 'fehler';
+        status.textContent = e.name === 'OperationError' ? 'Falsches Passwort' : e.message;
+        knopf.disabled = false;
+        feld.select();
+      }
+    },
+  },
+  h('div', { class: 'siegel' }, schlossBild()),
+  h('h1', null, 'Briefarchiv'),
+  h('p', { class: 'leise' }, 'Alle Briefe liegen verschlüsselt vor. Das Passwort entschlüsselt sie nur auf diesem Gerät.'),
+  sicher ? h('label', null, 'Passwort', feld) : h('p', { class: 'fehler' }, 'Diese Seite funktioniert nur über eine sichere Verbindung (https://).'),
+  sicher && knopf,
+  status);
+  app.replaceChildren(h('div', { class: 'tor' }, form));
+  if (sicher) feld.focus();
+}
+
+function schlossBild() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of [['rect', { x: 5, y: 11, width: 14, height: 9, rx: 2 }], ['path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' }]]) {
+    const el = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.append(el);
+  }
+  return svg;
+}
+
+// -------------------------------------------------------------------- Archiv
+function archivZeigen() {
+  const suche = h('input', {
+    type: 'search', placeholder: 'Suchen: Absender, Betreff, Inhalt …', 'aria-label': 'Suchen', value: ansicht.suche,
+    oninput: (ev) => { ansicht.suche = ev.target.value; listeZeichnen(); },
+  });
+  app.replaceChildren(
+    h('header', { class: 'kopf' },
+      h('h1', null, 'Briefarchiv'),
+      suche,
+      h('button', { class: 'haupt', onclick: hinzufuegenDialog }, '+ Brief'),
+      h('button', { onclick: () => sperren('Gesperrt.') }, 'Sperren')),
+    h('main', { class: 'inhalt' }, h('div', { class: 'filter', id: 'filter' }), h('div', { id: 'liste' })));
+  listeZeichnen();
+}
+
+function werte(feld) {
+  return [...new Set([...briefe.values()].map((b) => (b[feld] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+const fristOffen = (b) => b.frist && !b.erledigt;
+
+function listeZeichnen() {
+  const alle = [...briefe.values()];
+  const filter = document.getElementById('filter');
+  const liste = document.getElementById('liste');
+  if (!filter) return;
+
+  const chip = (name, text, anzahl) => h('button', {
+    class: 'chip', 'aria-pressed': String(ansicht.bereich === name),
+    onclick: () => { ansicht.bereich = name; listeZeichnen(); },
+  }, text, h('b', null, String(anzahl)));
+  const wahl = (feld, leerText, liste_) => h('select', {
+    'aria-label': leerText, onchange: (ev) => { ansicht[feld] = ev.target.value; listeZeichnen(); },
+  }, h('option', { value: '' }, leerText), liste_.map((w) => h('option', { value: w, selected: ansicht[feld] === w }, w)));
+  const jahre = [...new Set(alle.map((b) => sortierDatum(b).slice(0, 4)).filter(Boolean))].sort().reverse();
+
+  filter.replaceChildren(
+    chip('alle', 'Alle', alle.length),
+    chip('eingang', 'Eingang', alle.filter((b) => !b.kategorie).length),
+    chip('fristen', 'Fristen', alle.filter(fristOffen).length),
+    wahl('kategorie', 'Alle Kategorien', werte('kategorie')),
+    wahl('absender', 'Alle Absender', werte('absender')),
+    wahl('jahr', 'Alle Jahre', jahre));
+
+  const s = ansicht.suche.trim().toLowerCase();
+  let treffer = alle.filter((b) =>
+    (ansicht.bereich !== 'eingang' || !b.kategorie) &&
+    (ansicht.bereich !== 'fristen' || fristOffen(b)) &&
+    (!ansicht.kategorie || b.kategorie === ansicht.kategorie) &&
+    (!ansicht.absender || b.absender === ansicht.absender) &&
+    (!ansicht.jahr || sortierDatum(b).startsWith(ansicht.jahr)) &&
+    (!s || ['absender', 'betreff', 'kategorie', 'zusammenfassung', 'text', 'notiz'].some((f) => (b[f] || '').toLowerCase().includes(s))));
+  treffer = ansicht.bereich === 'fristen'
+    ? treffer.sort((a, b) => a.frist.localeCompare(b.frist))
+    : treffer.sort((a, b) => sortierDatum(b).localeCompare(sortierDatum(a)));
+
+  if (!treffer.length) {
+    liste.replaceChildren(h('p', { class: 'leer' }, alle.length
+      ? 'Keine Briefe gefunden.'
+      : 'Noch keine Briefe. Mit „+ Brief“ den ersten Scan hochladen.'));
+    return;
+  }
+  const teile = [];
+  let jahr = null;
+  let ul = null;
+  for (const b of treffer) {
+    const j = ansicht.bereich === 'fristen' ? 'Offene Fristen' : (sortierDatum(b).slice(0, 4) || 'Ohne Datum');
+    if (j !== jahr) {
+      jahr = j;
+      ul = h('ul', { class: 'liste' });
+      teile.push(h('h2', { class: 'jahr' }, j), ul);
+    }
+    ul.append(h('li', null, zeile(b)));
+  }
+  liste.replaceChildren(...teile);
+}
+
+function zeile(b) {
+  const bald = fristOffen(b) && b.frist <= new Date(Date.now() + 14 * 864e5).toLocaleDateString('sv-SE');
+  return h('button', { class: 'zeile', onclick: () => briefDialog(b.id) },
+    h('span', { class: 'wer' }, b.absender || 'Noch nicht einsortiert'),
+    h('span', { class: 'wann' }, datumText(sortierDatum(b))),
+    h('span', { class: 'was' }, b.betreff || b.zusammenfassung || (b.dateien[0]?.name ?? '')),
+    h('span', { class: 'marken' },
+      b.kategorie ? h('span', { class: 'marke' }, b.kategorie) : h('span', { class: 'marke neu' }, 'Eingang'),
+      fristOffen(b) && h('span', { class: bald ? 'marke frist' : 'marke' }, 'Frist ' + datumText(b.frist)),
+      b.dateien.length > 1 && h('span', { class: 'marke' }, b.dateien.length + ' Seiten')));
+}
+
+// ------------------------------------------------------------------- Dialoge
+function feld(entwurf, name, text, typ, listeId) {
+  const attrs = { value: entwurf[name] || '', oninput: (ev) => { entwurf[name] = ev.target.value; } };
+  const eingabe = typ === 'lang'
+    ? h('textarea', { ...attrs, rows: name === 'text' ? 8 : 3 })
+    : h('input', { ...attrs, type: typ || 'text', list: listeId, autocomplete: 'off' });
+  return h('label', null, text, eingabe);
+}
+
+function vorschlaege(id, liste) {
+  return h('datalist', { id }, liste.map((w) => h('option', { value: w })));
+}
+
+function dialogOeffnen(klasse, titel, koerper, beimSchliessen) {
+  const d = h('dialog', { class: klasse },
+    h('div', { class: 'dkopf' }, h('h2', null, titel), h('button', { class: 'klein', onclick: () => d.close() }, 'Schließen')),
+    koerper);
+  d.addEventListener('close', () => { beimSchliessen?.(); d.remove(); });
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+function hinzufuegenDialog() {
+  const entwurf = { absender: '', betreff: '', datum: '', kategorie: '' };
+  const wahl = h('input', { type: 'file', multiple: true, accept: 'image/*,application/pdf', required: true });
+  const status = h('span', { class: 'status', role: 'status' });
+  const knopf = h('button', { class: 'haupt', type: 'submit' }, 'Verschlüsseln und hochladen');
+  const form = h('form', {
+    class: 'dkoerper',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      knopf.disabled = true;
+      try {
+        const brief = {
+          id: neueId(), v: 1, erstellt: new Date().toISOString(), erledigt: false,
+          frist: '', zusammenfassung: '', text: '', notiz: '', ...entwurf, dateien: [],
+        };
+        const dateien = [...wahl.files];
+        for (const [i, datei] of dateien.entries()) {
+          status.textContent = `Seite ${i + 1} von ${dateien.length} wird verschlüsselt und hochgeladen …`;
+          brief.dateien.push(await dateiHochladen(datei));
+        }
+        await briefSpeichern(brief);
+        d.close();
+        listeZeichnen();
+        melden(brief.kategorie ? 'Brief gespeichert.' : 'Brief liegt im Eingang.');
+      } catch (e) {
+        status.textContent = e.message;
+        status.className = 'status fehler';
+        knopf.disabled = false;
+      }
+    },
+  },
+  h('label', null, 'Scans dieses einen Briefs (Fotos oder PDF, mehrere Seiten möglich)', wahl),
+  h('p', { class: 'leise', style: 'margin:0' }, 'Die Angaben sind freiwillig. Ohne Kategorie landet der Brief im Eingang und wird dort einsortiert.'),
+  feld(entwurf, 'absender', 'Absender', 'text', 'v-absender'),
+  feld(entwurf, 'betreff', 'Betreff'),
+  h('div', { class: 'zwei' }, feld(entwurf, 'datum', 'Briefdatum', 'date'), feld(entwurf, 'kategorie', 'Kategorie', 'text', 'v-kategorie')),
+  vorschlaege('v-absender', werte('absender')), vorschlaege('v-kategorie', werte('kategorie')),
+  h('div', { class: 'knoepfe' }, status, knopf));
+  const d = dialogOeffnen('', 'Brief hinzufügen', form);
+}
+
+function briefDialog(id) {
+  const entwurf = structuredClone(briefe.get(id));
+  const adressen = new Map();
+  const seiten = h('div', { class: 'seiten' });
+  const status = h('span', { class: 'status', role: 'status' });
+  const zusatz = h('input', { type: 'file', multiple: true, accept: 'image/*,application/pdf', hidden: true });
+
+  const sagen = (text, fehler) => { status.textContent = text; status.className = fehler ? 'status fehler' : 'status'; };
+
+  async function adresse(datei) {
+    if (!adressen.has(datei.id)) {
+      const roh = await oeffnen(dek, await api('GET', '/api/dateien/' + datei.id, undefined, true), 'datei:' + datei.id);
+      const typ = VORSCHAU_BILD.has(datei.typ) || datei.typ === 'application/pdf' ? datei.typ : 'application/octet-stream';
+      adressen.set(datei.id, URL.createObjectURL(new Blob([roh], { type: typ })));
+    }
+    return adressen.get(datei.id);
+  }
+
+  async function sichern(text) {
+    try {
+      sagen('Wird gespeichert …');
+      const neu = await briefSpeichern(entwurf);
+      entwurf.rev = neu.rev;
+      entwurf.geaendert = neu.geaendert;
+      sagen(text || 'Gespeichert.');
+      listeZeichnen();
+      return true;
+    } catch (e) {
+      sagen(e.message, true);
+      return false;
+    }
+  }
+
+  async function seitenZeichnen() {
+    const stand = entwurf.dateien.slice();
+    const rahmen = stand.map((datei, i) => h('figure', { class: 'seite' }, h('div', { class: 'warten' }, `Seite ${i + 1} wird entschlüsselt …`)));
+    seiten.replaceChildren(...rahmen);
+    for (const [i, datei] of stand.entries()) {
+      let inhalt;
+      try {
+        const url = await adresse(datei);
+        if (!d.open) return;
+        const laden = h('a', { href: url, download: datei.name }, 'Herunterladen');
+        if (VORSCHAU_BILD.has(datei.typ)) inhalt = [h('img', { src: url, alt: `Seite ${i + 1}: ${datei.name}` })];
+        else if (datei.typ === 'application/pdf') inhalt = [h('iframe', { src: url, title: datei.name })];
+        else inhalt = [h('div', { class: 'warten' }, 'Für diesen Dateityp gibt es keine Vorschau.')];
+        inhalt.push(h('figcaption', null,
+          h('span', null, `Seite ${i + 1} · ${datei.name}`),
+          laden,
+          stand.length > 1 && h('button', {
+            class: 'klein gefahr',
+            onclick: async () => {
+              if (!confirm(`Seite ${i + 1} wirklich endgültig entfernen?`)) return;
+              entwurf.dateien = entwurf.dateien.filter((x) => x.id !== datei.id);
+              if (await sichern('Seite entfernt.')) seitenZeichnen();
+            },
+          }, 'Entfernen')));
+      } catch (e) {
+        inhalt = [h('div', { class: 'warten fehler' }, `Seite ${i + 1} konnte nicht geladen werden: ${e.message}`)];
+      }
+      rahmen[i].replaceChildren(...inhalt);
+    }
+  }
+
+  zusatz.addEventListener('change', async () => {
+    try {
+      for (const datei of zusatz.files) {
+        sagen(`„${datei.name}“ wird verschlüsselt und hochgeladen …`);
+        entwurf.dateien.push(await dateiHochladen(datei));
+      }
+      if (await sichern('Seiten hinzugefügt.')) seitenZeichnen();
+    } catch (e) { sagen(e.message, true); }
+    zusatz.value = '';
+  });
+
+  const angaben = h('form', {
+    class: 'angaben',
+    onsubmit: (ev) => { ev.preventDefault(); sichern(); },
+  },
+  feld(entwurf, 'absender', 'Absender', 'text', 'd-absender'),
+  feld(entwurf, 'betreff', 'Betreff'),
+  h('div', { class: 'zwei' }, feld(entwurf, 'datum', 'Briefdatum', 'date'), feld(entwurf, 'kategorie', 'Kategorie', 'text', 'd-kategorie')),
+  h('div', { class: 'zwei' },
+    feld(entwurf, 'frist', 'Frist (falls vorhanden)', 'date'),
+    h('label', { class: 'haken' },
+      h('input', { type: 'checkbox', checked: !!entwurf.erledigt, onchange: (ev) => { entwurf.erledigt = ev.target.checked; } }), 'Erledigt')),
+  feld(entwurf, 'zusammenfassung', 'Zusammenfassung', 'lang'),
+  feld(entwurf, 'text', 'Volltext des Briefs', 'lang'),
+  feld(entwurf, 'notiz', 'Notiz', 'lang'),
+  vorschlaege('d-absender', werte('absender')), vorschlaege('d-kategorie', werte('kategorie')),
+  h('div', { class: 'knoepfe' }, status, h('button', { class: 'haupt', type: 'submit' }, 'Speichern')),
+  h('div', { class: 'knoepfe' },
+    h('button', { type: 'button', onclick: () => zusatz.click() }, 'Seiten hinzufügen'),
+    h('button', {
+      type: 'button', class: 'gefahr',
+      onclick: async () => {
+        if (!confirm('Diesen Brief mit allen Seiten endgültig löschen?')) return;
+        try {
+          await api('DELETE', '/api/briefe/' + id);
+          briefe.delete(id);
+          d.close();
+          listeZeichnen();
+          melden('Brief gelöscht.');
+        } catch (e) { sagen(e.message, true); }
+      },
+    }, 'Brief löschen')),
+  zusatz);
+
+  const d = dialogOeffnen('gross', entwurf.absender || 'Brief', h('div', { class: 'dkoerper' }, seiten, angaben),
+    () => adressen.forEach((u) => URL.revokeObjectURL(u)));
+  seitenZeichnen();
+}
+
+// --------------------------------------------------------------------- Start
+for (const ereignis of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+  addEventListener(ereignis, () => { letzteEingabe = Date.now(); }, { passive: true, capture: true });
+}
+setInterval(() => {
+  if (token && Date.now() - letzteEingabe > RUHE_MS) sperren('Nach 15 Minuten ohne Eingabe automatisch gesperrt.');
+}, 15000);
+anmeldungZeigen();
+</script>
+</body>
+</html>
